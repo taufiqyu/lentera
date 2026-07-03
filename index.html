@@ -251,6 +251,19 @@
             <input type="range" id="renderRes" min="10" max="100" step="5" value="100" />
         </div>
 
+        <div class="section-divider"></div>
+
+        <div class="panel-label">4 · Vektorisasi Kontur</div>
+        <div class="field">
+            <label>Toleransi Simplifikasi <span class="unit">px</span> <span class="range-val" id="epsilonVal">0</span></label>
+            <input type="range" id="epsilonTol" min="0" max="6" step="0.1" value="0" />
+        </div>
+        <div class="field" style="margin-top:12px;">
+            <label>Kehalusan Kurva <span class="range-val" id="smoothVal">0</span></label>
+            <input type="range" id="curveSmooth" min="0" max="1" step="0.05" value="0" />
+        </div>
+        <div class="meta-line" style="margin-top:6px;">Kontur ditelusuri dari tepi biner lalu disederhanakan (Douglas-Peucker) dan dihaluskan jadi kurva Bezier (Catmull-Rom). Naikkan toleransi untuk jalur potong lebih ringkas, naikkan kehalusan untuk sudut lebih membulat.</div>
+
         <button class="btn-render" id="btnProses" onclick="jalankanRenderWorker()" disabled>⚙ Deteksi &amp; Render Siluet</button>
 
         <div class="meta-line" id="metaInfo" style="text-align: center; margin-top: 14px;"></div>
@@ -305,8 +318,137 @@
     return { tX, tY };
   }
 
+  // ---------- ENGINE KONTUR: BOUNDARY TRACING + DOUGLAS-PEUCKER + CURVE FITTING ----------
+
+  // Menelusuri tepi biner grid menjadi kumpulan loop polygon tertutup (satuan koordinat titik sudut piksel)
+  function traceContours(bin, w, h) {
+    function px(x, y) { if (x < 0 || x >= w || y < 0 || y >= h) return 0; return bin[y * w + x]; }
+    const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+    const OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
+
+    function cornerInfo(x, y) {
+      const a = px(x - 1, y - 1), b = px(x, y - 1), c = px(x - 1, y), d = px(x, y);
+      return { N: a !== b, S: c !== d, W: a !== c, E: b !== d, diagTL: a === 1 };
+    }
+
+    function nextDir(x, y, fromDir) {
+      const info = cornerInfo(x, y);
+      const exist = ['N', 'S', 'E', 'W'].filter(k => info[k]);
+      if (exist.length === 2) return exist[0] === fromDir ? exist[1] : exist[0];
+      if (exist.length === 4) {
+        const pairA = info.diagTL ? ['N', 'W'] : ['N', 'E'];
+        const pairB = info.diagTL ? ['S', 'E'] : ['S', 'W'];
+        if (pairA.includes(fromDir)) return pairA[0] === fromDir ? pairA[1] : pairA[0];
+        return pairB[0] === fromDir ? pairB[1] : pairB[0];
+      }
+      return null;
+    }
+
+    const visited = new Set();
+    function edgeKey(x, y, dir) {
+      const [dx, dy] = DIRS[dir]; const x2 = x + dx, y2 = y + dy;
+      const p1 = x + ',' + y, p2 = x2 + ',' + y2;
+      return p1 < p2 ? p1 + '|' + p2 : p2 + '|' + p1;
+    }
+
+    const contours = [];
+    for (let y = 0; y <= h; y++) {
+      for (let x = 0; x <= w; x++) {
+        const info = cornerInfo(x, y);
+        for (const dir of ['N', 'S', 'E', 'W']) {
+          if (!info[dir]) continue;
+          if (visited.has(edgeKey(x, y, dir))) continue;
+
+          const points = [];
+          let cx = x, cy = y, curDir = dir;
+          const maxSteps = (w + 1) * (h + 1) * 4 + 16;
+          let guard = 0;
+          while (guard++ < maxSteps) {
+            visited.add(edgeKey(cx, cy, curDir));
+            points.push([cx, cy]);
+            const [dx, dy] = DIRS[curDir];
+            const nx = cx + dx, ny = cy + dy;
+            const nd = nextDir(nx, ny, OPP[curDir]);
+            if (nd === null) break;
+            cx = nx; cy = ny; curDir = nd;
+            if (cx === x && cy === y && points.length > 2) break;
+          }
+          if (points.length > 2) contours.push(points);
+        }
+      }
+    }
+    return contours;
+  }
+
+  // Douglas-Peucker untuk loop tertutup: dibelah dua di titik tengah lalu disederhanakan tiap bagian
+  function rdpOpen(pts, eps) {
+    if (pts.length < 3) return pts;
+    function perpDist(p, a, b) {
+      const dx = b[0]-a[0], dy = b[1]-a[1];
+      const len2 = dx*dx + dy*dy;
+      if (len2 === 0) return Math.hypot(p[0]-a[0], p[1]-a[1]);
+      let t = ((p[0]-a[0])*dx + (p[1]-a[1])*dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const px_ = a[0] + t*dx, py_ = a[1] + t*dy;
+      return Math.hypot(p[0]-px_, p[1]-py_);
+    }
+    let maxDist = 0, idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const d = perpDist(pts[i], pts[0], pts[pts.length - 1]);
+      if (d > maxDist) { maxDist = d; idx = i; }
+    }
+    if (maxDist > eps) {
+      const left = rdpOpen(pts.slice(0, idx + 1), eps);
+      const right = rdpOpen(pts.slice(idx), eps);
+      return left.slice(0, -1).concat(right);
+    }
+    return [pts[0], pts[pts.length - 1]];
+  }
+
+  function rdpClosed(points, eps) {
+    if (points.length < 6 || eps <= 0) return points;
+    const mid = Math.floor(points.length / 2);
+    const chainA = points.slice(0, mid + 1);
+    const chainB = points.slice(mid).concat([points[0]]);
+    const simpA = rdpOpen(chainA, eps);
+    const simpB = rdpOpen(chainB, eps);
+    return simpA.slice(0, -1).concat(simpB.slice(0, -1));
+  }
+
+  // Curve fitting: loop titik hasil simplifikasi -> path SVG kurva Bezier kubik (Catmull-Rom)
+  function ringToSmoothPath(points, smoothing) {
+    const n = points.length;
+    if (n < 3) return '';
+    if (smoothing <= 0.01) {
+      let d = `M${points[0][0]},${points[0][1]} `;
+      for (let i = 1; i < n; i++) d += `L${points[i][0]},${points[i][1]} `;
+      return d + 'Z';
+    }
+    function pt(i) { return points[((i % n) + n) % n]; }
+    let d = `M${pt(0)[0]},${pt(0)[1]} `;
+    for (let i = 0; i < n; i++) {
+      const p0 = pt(i - 1), p1 = pt(i), p2 = pt(i + 1), p3 = pt(i + 2);
+      const c1x = p1[0] + (p2[0]-p0[0]) * smoothing / 6;
+      const c1y = p1[1] + (p2[1]-p0[1]) * smoothing / 6;
+      const c2x = p2[0] - (p3[0]-p1[0]) * smoothing / 6;
+      const c2y = p2[1] - (p3[1]-p1[1]) * smoothing / 6;
+      d += `C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${p2[0]},${p2[1]} `;
+    }
+    return d + 'Z';
+  }
+
+  function gridToVectorPath(bin, w, h, epsilon, smoothing) {
+    const contours = traceContours(bin, w, h);
+    let d = '';
+    contours.forEach(c => {
+      const simplified = rdpClosed(c, epsilon);
+      d += ringToSmoothPath(simplified, smoothing) + ' ';
+    });
+    return d.trim();
+  }
+
   self.onmessage = function(e) {
-    const { bin, w, h, Z, X, Y, pxPerCm, flipX, flipY } = e.data;
+    const { bin, w, h, Z, X, Y, pxPerCm, flipX, flipY, epsilon, smoothing } = e.data;
     const sisiList = ['Atas', 'Bawah', 'Kanan', 'Kiri'];
     const scale = 80 / w;
     const cx0 = w / 2, cy0 = h / 2;
@@ -347,12 +489,16 @@
         }
       }
 
+      // Vektorisasi: telusuri kontur tepi lalu sederhanakan & haluskan jadi kurva Bezier
+      const pathD = gridToVectorPath(bufferPanel, pxW, pxH, epsilon, smoothing);
+
       hasilSisi[side] = {
         grid: bufferPanel,
         pxW: pxW,
         pxH: pxH,
         wCm: panelWidthCm,
-        hCm: panelHeightCm
+        hCm: panelHeightCm,
+        pathD: pathD
       };
     });
 
@@ -364,7 +510,7 @@
   let loadedImage = null;
   let workCanvas = document.createElement('canvas');
   let workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-  const MAX_DIM = 800;
+  const MAX_DIM = 4000;
   const sisiList = ['Atas', 'Bawah', 'Kanan', 'Kiri'];
   const sisiColor = { Atas: '#5ec8ff', Bawah: '#ff7a7a', Kanan: '#7ee787', Kiri: '#c792ea' };
   
@@ -391,6 +537,8 @@
 
   document.getElementById('threshold').addEventListener('input', e => document.getElementById('threshVal').textContent = e.target.value);
   document.getElementById('renderRes').addEventListener('input', e => document.getElementById('resVal').textContent = e.target.value);
+  document.getElementById('epsilonTol').addEventListener('input', e => document.getElementById('epsilonVal').textContent = e.target.value);
+  document.getElementById('curveSmooth').addEventListener('input', e => document.getElementById('smoothVal').textContent = e.target.value);
 
   function loadFile(file) {
     if (!file.type.startsWith('image/')) { showToast('File harus berupa gambar', true); return; }
@@ -447,6 +595,8 @@
     const pxPerCm = parseInt(document.getElementById('renderRes').value, 10);
     const flipX = document.getElementById('flipX').checked;
     const flipY = document.getElementById('flipY').checked;
+    const epsilon = parseFloat(document.getElementById('epsilonTol').value);
+    const smoothing = parseFloat(document.getElementById('curveSmooth').value);
 
     if ([Z,X,Y].some(v => isNaN(v)) || Z<=0 || X<=0 || Y<=0) {
       showToast('Periksa kembali dimensi Z, X, Y', true); return;
@@ -465,7 +615,7 @@
     const worker = new Worker(URL.createObjectURL(blobWorker));
 
     // Kirim data ke worker thread
-    worker.postMessage({ bin, w, h, Z, X, Y, pxPerCm, flipX, flipY });
+    worker.postMessage({ bin, w, h, Z, X, Y, pxPerCm, flipX, flipY, epsilon, smoothing });
 
     // Tangkap balikan hasil komputasi dari worker thread
     worker.onmessage = function(e) {
@@ -477,24 +627,15 @@
       sisiList.forEach(side => {
         const item = hasilSisi[side];
         
-        // Buat kanvas dummy temporer untuk rendering tampilan visual DOM
+        // Render kanvas preview langsung dari path vektor (kontur+kurva), bukan loop per-piksel
         const canvasTemp = document.createElement('canvas');
         canvasTemp.width = item.pxW; canvasTemp.height = item.pxH;
         const ctxTemp = canvasTemp.getContext('2d');
-        
+
         ctxTemp.fillStyle = '#ffffff';
         ctxTemp.fillRect(0, 0, item.pxW, item.pxH);
-        
-        const imgDataOut = ctxTemp.getImageData(0, 0, item.pxW, item.pxH);
-        const px = imgDataOut.data;
-
-        for (let i = 0; i < item.grid.length; i++) {
-          if (item.grid[i] === 1) {
-            const idx = i * 4;
-            px[idx] = 20; px[idx+1] = 23; px[idx+2] = 28;
-          }
-        }
-        ctxTemp.putImageData(imgDataOut, 0, 0);
+        ctxTemp.fillStyle = '#14171c';
+        ctxTemp.fill(new Path2D(item.pathD), 'evenodd');
 
         htmlPreview += `
           <div class="side-card">
@@ -505,7 +646,7 @@
               <div class="side-meta">${item.wCm.toFixed(1)} × ${item.hCm.toFixed(1)} cm</div>
             </div>
             <div class="canvas-stage">
-              <img src="${canvasTemp.toDataURL()}" style="max-width:100%; height:auto; display:block; border:1px solid #383f4a; image-rendering: pixelated;" />
+              <img src="${canvasTemp.toDataURL()}" style="max-width:100%; height:auto; display:block; border:1px solid #383f4a;" />
             </div>
           </div>
         `;
@@ -544,30 +685,13 @@
     ctx.putImageData(imgDataOut, 0, 0);
   }
 
-  // ---------- ALGORITMA VECTORIZER (GRID DATA KE SVG PATH) ----------
+  // ---------- ALGORITMA VECTORIZER (KONTUR + CURVE FITTING KE SVG PATH) ----------
+  // item.pathD sudah berupa path vektor hasil boundary tracing + Douglas-Peucker + Catmull-Rom (dari worker)
   function generateSvgString(item) {
-    let paths = "";
-    // Optimasi menyambung pixel horizontal menjadi 1 garis persegi panjang utuh (Run-Length Reduction)
-    for (let py = 0; py < item.pxH; py++) {
-      let inRun = false;
-      let startX = 0;
-      for (let pxCoord = 0; pxCoord < item.pxW; pxCoord++) {
-        const isSolid = item.grid[py * item.pxW + pxCoord] === 1;
-        if (isSolid && !inRun) {
-          inRun = true; startX = pxCoord;
-        } else if (!isSolid && inRun) {
-          paths += `M${startX},${py}h${pxCoord - startX}v1h-${pxCoord - startX}z `;
-          inRun = false;
-        }
-      }
-      if (inRun) {
-        paths += `M${startX},${py}h${item.pxW - startX}v1h-${item.pxW - startX}z `;
-      }
-    }
     return `<?xml version="1.0" encoding="utf-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${item.pxW} ${item.pxH}" width="${item.wCm}cm" height="${item.hCm}cm">
   <rect width="100%" height="100%" fill="#ffffff"/>
-  <path d="${paths.trim()}" fill="#14171c" stroke="none"/>
+  <path d="${item.pathD}" fill="#14171c" stroke="none" fill-rule="evenodd"/>
 </svg>`;
   }
 
@@ -628,19 +752,13 @@
       ctx.lineWidth = 1; ctx.strokeStyle = sisiColor[side];
       ctx.strokeRect(box.x, box.y, drawW, drawH);
 
-      // Gambar Isi Pola Siluet Solid dari Mask Kerja
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = pData.pxW; pCanvas.height = pData.pxH;
-      const pCtx = pCanvas.getContext('2d');
-      const pImgData = pCtx.createImageData(pData.pxW, pData.pxH);
-      
-      for(let i=0; i<pData.grid.length; i++) {
-        const idx = i * 4;
-        const color = pData.grid[i] === 1 ? 25 : 255;
-        pImgData.data[idx] = color; pImgData.data[idx+1] = color; pImgData.data[idx+2] = color; pImgData.data[idx+3] = 255;
-      }
-      pCtx.putImageData(pImgData, 0, 0);
-      ctx.drawImage(pCanvas, box.x, box.y, drawW, drawH);
+      // Gambar Isi Pola Siluet dari path vektor (kontur+kurva) langsung via transform kanvas
+      ctx.save();
+      ctx.translate(box.x, box.y);
+      ctx.scale(scaleFit, scaleFit);
+      ctx.fillStyle = '#0e1114';
+      ctx.fill(new Path2D(pData.pathD), 'evenodd');
+      ctx.restore();
 
       // Label Identifikasi Dimensi Sisi Cetak Fisik Komparatif
       ctx.fillStyle = '#0b0d10'; ctx.font = 'bold 20px "JetBrains Mono", monospace';
@@ -688,34 +806,14 @@
       const drawW = pData.pxW * scaleFit;
       const drawH = pData.pxH * scaleFit;
 
-      // Konversi bit grid ke jalur path internal SVG berukuran pas layouting
-      let sidePaths = "";
-      for (let py = 0; py < pData.pxH; py++) {
-        let inRun = false; let startX = 0;
-        for (let pxCoord = 0; pxCoord < pData.pxW; pxCoord++) {
-          if (pData.grid[py * pData.pxW + pxCoord] === 1 && !inRun) {
-            inRun = true; startX = pxCoord;
-          } else if (pData.grid[py * pData.pxW + pxCoord] !== 1 && inRun) {
-            let x1 = box.x + (startX * scaleFit);
-            let y1 = box.y + (py * scaleFit);
-            let w1 = (pxCoord - startX) * scaleFit;
-            sidePaths += `M${x1.toFixed(1)},${y1.toFixed(1)}h${w1.toFixed(1)}v${scaleFit.toFixed(2)}h-${w1.toFixed(1)}z `;
-            inRun = false;
-          }
-        }
-        if (inRun) {
-          let x1 = box.x + (startX * scaleFit); let y1 = box.y + (py * scaleFit);
-          let w1 = (pData.pxW - startX) * scaleFit;
-          sidePaths += `M${x1.toFixed(1)},${y1.toFixed(1)}h${w1.toFixed(1)}v${scaleFit.toFixed(2)}h-${w1.toFixed(1)}z `;
-        }
-      }
-
       svgInnerPaths += `
         <!-- SEKTOR PANEL ${side.toUpperCase()} -->
         <text x="${box.x}" y="${box.y - 35}" font-family="monospace" font-size="22" font-weight="bold" fill="#0b0d10">PANEL ${side.toUpperCase()}</text>
         <text x="${box.x}" y="${box.y - 12}" font-family="monospace" font-size="15" fill="#565d68">Dimensi Fisik: ${pData.wCm.toFixed(1)} cm x ${pData.hCm.toFixed(1)} cm</text>
         <rect x="${box.x}" y="${box.y}" width="${drawW}" height="${drawH}" fill="none" stroke="${sisiColor[side]}" stroke-width="2"/>
-        <path d="${sidePaths.trim()}" fill="#14171c" stroke="none" />
+        <g transform="translate(${box.x},${box.y}) scale(${scaleFit})">
+          <path d="${pData.pathD}" fill="#14171c" stroke="none" fill-rule="evenodd"/>
+        </g>
         <!-- Ukuran Dimensi Garis Indikator -->
         <line x1="${box.x}" y1="${box.y + drawH + 15}" x2="${box.x + drawW}" y2="${box.y + drawH + 15}" stroke="#8b929e" stroke-width="1"/>
         <text x="${box.x + drawW/2 - 25}" y="${box.y + drawH + 35}" font-family="sans-serif" font-size="14" fill="#565d68">${pData.wCm.toFixed(1)} cm</text>
@@ -756,16 +854,8 @@
         canvasTemp.width = item.pxW; canvasTemp.height = item.pxH;
         const ctxTemp = canvasTemp.getContext('2d');
         ctxTemp.fillStyle = '#ffffff'; ctxTemp.fillRect(0, 0, item.pxW, item.pxH);
-        
-        const imgDataOut = ctxTemp.getImageData(0, 0, item.pxW, item.pxH);
-        const px = imgDataOut.data;
-        for (let i = 0; i < item.grid.length; i++) {
-          if (item.grid[i] === 1) {
-            const idx = i * 4;
-            px[idx] = 20; px[idx+1] = 23; px[idx+2] = 28;
-          }
-        }
-        ctxTemp.putImageData(imgDataOut, 0, 0);
+        ctxTemp.fillStyle = '#14171c';
+        ctxTemp.fill(new Path2D(item.pathD), 'evenodd');
 
         // Ekstraksi blob gambar PNG dari kanvas sisi
         canvasTemp.toBlob(blob => {
