@@ -6,6 +6,8 @@
 <title>Shadow Art — Cetak Siluet Solid Pro</title>
 <!-- Memuat JSZip untuk bundling file ke dalam ZIP -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<!-- Memuat jsPDF untuk ekspor PDF A4 dengan skala fisik 1:1 (cm) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
@@ -154,6 +156,9 @@
   }
   .btn-export:hover:not(:disabled){ border-color:var(--amber); color:var(--amber); }
   .btn-export:disabled{ opacity:.25; cursor:not-allowed; }
+  .btn-export.full{ grid-column:1 / -1; }
+  .btn-export.highlight{ border-color:var(--amber-dim); color:var(--amber); }
+  .btn-export.highlight:hover:not(:disabled){ border-color:var(--amber); background:rgba(255,180,84,0.06); }
 
   /* ---------- Preview ---------- */
   .preview-empty{
@@ -277,7 +282,12 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             Unduh SVG (ZIP)
           </button>
+          <button class="btn-export full highlight" id="btnPdf" onclick="exportPdfA4()" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6"/><path d="M9 15h1M9 12h6M9 18h6"/></svg>
+            Unduh PDF A4 (Siap Cetak, Skala 1:1)
+          </button>
         </div>
+        <div class="meta-line" style="margin-top:8px;">PDF A4 dicetak dalam satuan cm sebenarnya (bukan mengandalkan skala printer). Panel yang lebih besar dari kertas A4 otomatis dipecah jadi beberapa lembar lengkap dengan penanda sambungan &amp; kotak kalibrasi 5×5cm di halaman pertama.</div>
       </div>
 
       <!-- Preview -->
@@ -661,6 +671,7 @@
       btn.textContent = '⚙ Deteksi & Render Siluet';
       document.getElementById('btnPng').disabled = false;
       document.getElementById('btnSvg').disabled = false;
+      document.getElementById('btnPdf').disabled = false;
       
       showToast('Siluet berhasil diproses tanpa lag!');
       worker.terminate(); // matikan worker thread untuk menghemat memori device
@@ -836,6 +847,70 @@
 </svg>`;
   }
 
+  // ---------- UTILITAS: SISIPKAN METADATA DPI (chunk pHYs) KE PNG ----------
+  // Tanpa ini, PNG tidak membawa info fisik cm/inch — software cetak akan menganggap 96 DPI
+  // sehingga ukuran hasil cetak meleset dari dimensi cm yang sudah diatur.
+  function crc32(bytes) {
+    let c, crc = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      c = (crc ^ bytes[i]) & 0xFF;
+      for (let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      crc = (crc >>> 8) ^ c;
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // Mengambil blob PNG polos dari kanvas lalu menyuntikkan chunk pHYs (pixels per meter)
+  // tepat setelah chunk IHDR, sehingga file PNG membawa informasi ukuran fisik yang benar.
+  function pngWithDpi(canvas, pxPerCm) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(blob => {
+        if (!blob) { reject(new Error('Gagal membuat blob PNG')); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const buf = new Uint8Array(reader.result);
+            const pxPerMeter = Math.round(pxPerCm * 100); // 1 cm = 0.01 m
+
+            // Susun payload data chunk pHYs: X ppm (4 byte) + Y ppm (4 byte) + unit (1 byte, 1=meter)
+            const data = new Uint8Array(9);
+            const dv = new DataView(data.buffer);
+            dv.setUint32(0, pxPerMeter);
+            dv.setUint32(4, pxPerMeter);
+            data[8] = 1;
+
+            const typeBytes = new TextEncoder().encode('pHYs');
+            const body = new Uint8Array(13); // 4 byte type + 9 byte data, dipakai untuk hitung CRC
+            body.set(typeBytes, 0);
+            body.set(data, 4);
+            const crcVal = crc32(body);
+
+            // Bentuk chunk lengkap: length(4) + type(4) + data(9) + crc(4) = 21 byte
+            const chunk = new Uint8Array(21);
+            const cdv = new DataView(chunk.buffer);
+            cdv.setUint32(0, 9);
+            chunk.set(typeBytes, 4);
+            chunk.set(data, 8);
+            cdv.setUint32(17, crcVal);
+
+            // Chunk pHYs disisipkan tepat setelah IHDR (8 byte signature + 25 byte chunk IHDR = offset 33)
+            const insertPos = 33;
+            const out = new Uint8Array(buf.length + chunk.length);
+            out.set(buf.subarray(0, insertPos), 0);
+            out.set(chunk, insertPos);
+            out.set(buf.subarray(insertPos), insertPos + chunk.length);
+
+            resolve(new Blob([out], { type: 'image/png' }));
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = () => reject(new Error('Gagal membaca blob PNG'));
+        reader.readAsArrayBuffer(blob);
+      }, 'image/png');
+    });
+  }
+
   // ---------- PIPELINE BUNDLING ZIP (PNG & SVG) ----------
   function exportPaketZIP(tipeFormat) {
     if (!dataRenderGlobal || Object.keys(dataRenderGlobal).length === 0) return;
@@ -846,10 +921,14 @@
     const folderUtama = zip.folder(uniqueId);
 
     if (tipeFormat === 'png') {
-      let hitungSinkronisasi = 0;
-      sisiList.forEach(side => {
+      // pxPerCm dipakai untuk menghitung DPI fisik yang disisipkan ke tiap file PNG,
+      // sehingga saat dicetak "actual size" (mis. di Photoshop/GIMP), ukurannya benar-benar
+      // sesuai dimensi cm yang diatur — tanpa perlu resize manual lagi.
+      const pxPerCm = parseInt(document.getElementById('renderRes').value, 10);
+
+      const tugasPanel = sisiList.map(side => {
         const item = dataRenderGlobal[side];
-        
+
         const canvasTemp = document.createElement('canvas');
         canvasTemp.width = item.pxW; canvasTemp.height = item.pxH;
         const ctxTemp = canvasTemp.getContext('2d');
@@ -857,25 +936,29 @@
         ctxTemp.fillStyle = '#14171c';
         ctxTemp.fill(new Path2D(item.pathD), 'evenodd');
 
-        // Ekstraksi blob gambar PNG dari kanvas sisi
-        canvasTemp.toBlob(blob => {
+        // Sisipkan metadata DPI (pHYs) sebelum masuk ZIP
+        return pngWithDpi(canvasTemp, pxPerCm).then(blob => {
           folderUtama.file(`panel-${side.toLowerCase()}.png`, blob);
-          hitungSinkronisasi++;
+        });
+      });
 
-          // Jika keempat sisi selesai diproses beralih buat file ke-5 (Gambar Teknik)
-          if (hitungSinkronisasi === 4) {
-            const kanvasTeknik = buatKanvasGambarTeknik();
-            kanvasTeknik.toBlob(blobBlueprint => {
-              folderUtama.file(`panduan-teknis-manufaktur.png`, blobBlueprint);
-              
-              // Compile & triggers download arsip ZIP ke browser
-              zip.generateAsync({ type: 'blob' }).then(kontenZip => {
-                downloadBlobLink(kontenZip, `${uniqueId}-paket-png.zip`);
-                showToast(`Sukses mengunduh paket PNG ZIP!`);
-              });
-            }, 'image/png');
-          }
-        }, 'image/png');
+      // Setelah keempat panel selesai, lanjut buat file ke-5 (Gambar Teknik / blueprint)
+      Promise.all(tugasPanel).then(() => {
+        const kanvasTeknik = buatKanvasGambarTeknik();
+        // Blueprint dicetak di kanvas statis 2000×1600px tanpa skala cm tunggal yang jelas,
+        // jadi disisipkan DPI standar layar (96) agar tetap valid dibaca software gambar.
+        return pngWithDpi(kanvasTeknik, 96 / 2.54);
+      }).then(blobBlueprint => {
+        folderUtama.file(`panduan-teknis-manufaktur.png`, blobBlueprint);
+
+        // Compile & triggers download arsip ZIP ke browser
+        return zip.generateAsync({ type: 'blob' });
+      }).then(kontenZip => {
+        downloadBlobLink(kontenZip, `${uniqueId}-paket-png.zip`);
+        showToast(`Sukses mengunduh paket PNG ZIP (dengan metadata DPI)!`);
+      }).catch(err => {
+        console.error(err);
+        showToast('Gagal membuat paket PNG', true);
       });
 
     } else if (tipeFormat === 'svg') {
@@ -896,6 +979,147 @@
         showToast(`Sukses mengunduh paket SVG ZIP!`);
       });
     }
+  }
+
+  // ---------- EKSPOR PDF A4 SIAP CETAK (SKALA FISIK 1:1, TIDAK BERGANTUNG SETTING PRINTER) ----------
+  // Setiap panel digambar ulang sebagai raster solid lalu ditempatkan ke halaman PDF dalam satuan cm.
+  // jsPDF menempatkan gambar berdasarkan ukuran cm yang diberikan secara eksak, jadi "Fit to Page"
+  // di dialog print browser tidak lagi relevan — asalkan printer mencetak PDF di skala 100%.
+  const PDF_MARGIN_CM = 1.6;   // ruang untuk label & penanda ukur di tiap lembar
+  const PDF_PAGE_W = 21.0;     // lebar A4 dalam cm
+  const PDF_PAGE_H = 29.7;     // tinggi A4 dalam cm
+
+  // Menggambar ulang satu panel (dari path vektor) ke kanvas solid hitam-putih beresolusi tinggi,
+  // dipakai sebagai sumber crop per-ubin agar tiap lembar tetap presisi terhadap skala cm aslinya.
+  function renderPanelKeKanvas(item) {
+    const canvas = document.createElement('canvas');
+    canvas.width = item.pxW; canvas.height = item.pxH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, item.pxW, item.pxH);
+    ctx.fillStyle = '#000000';
+    ctx.fill(new Path2D(item.pathD), 'evenodd');
+    return canvas;
+  }
+
+  // Menambahkan penanda garis ukur (tick mark) tiap 5cm di sisi atas & kiri area cetak,
+  // berlabel koordinat ASLI terhadap panel penuh — dipakai untuk menyelaraskan antar lembar
+  // saat disambung, bukan koordinat lokal per-lembar.
+  function gambarPenandaUkur(doc, originXcm, originYcm, tileWcm, tileHcm, panelOffsetXcm, panelOffsetYcm) {
+    doc.setDrawColor(180); doc.setLineWidth(0.01);
+    doc.setFontSize(6.5); doc.setTextColor(120);
+
+    for (let t = 0; t <= tileWcm + 0.001; t += 5) {
+      const localX = Math.min(t, tileWcm);
+      const globalLabel = (panelOffsetXcm + localX).toFixed(0) + 'cm';
+      doc.line(originXcm + localX, originYcm - 0.15, originXcm + localX, originYcm);
+      doc.text(globalLabel, originXcm + localX, originYcm - 0.2, { angle: 0, align: 'center' });
+    }
+    for (let t = 0; t <= tileHcm + 0.001; t += 5) {
+      const localY = Math.min(t, tileHcm);
+      const globalLabel = (panelOffsetYcm + localY).toFixed(0) + 'cm';
+      doc.line(originXcm - 0.15, originYcm + localY, originXcm, originYcm + localY);
+      doc.text(globalLabel, originXcm - 0.2, originYcm + localY, { angle: 90, align: 'center' });
+    }
+    doc.setTextColor(0);
+  }
+
+  function exportPdfA4() {
+    if (!dataRenderGlobal || Object.keys(dataRenderGlobal).length === 0) return;
+    if (!window.jspdf) { showToast('Gagal memuat modul PDF, cek koneksi internet', true); return; }
+
+    showToast('Menyusun PDF A4 dengan skala 1:1...');
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'cm', format: 'a4', orientation: 'portrait' });
+    const usableW = PDF_PAGE_W - PDF_MARGIN_CM * 2;
+    const usableH = PDF_PAGE_H - PDF_MARGIN_CM * 2;
+
+    // ---------- HALAMAN 1: PETUNJUK CETAK + KOTAK KALIBRASI ----------
+    doc.setFontSize(15);
+    doc.text('PANDUAN CETAK A4 — SKALA FISIK 1:1', PDF_MARGIN_CM, PDF_MARGIN_CM + 0.8);
+    doc.setFontSize(9);
+    const instruksi = [
+      '1. Saat mencetak PDF ini, pilih Skala "100%" atau "Ukuran Sebenarnya / Actual Size".',
+      '2. JANGAN pilih "Fit to Page" / "Sesuaikan ke Halaman" — opsi itu akan mengubah ukuran cetak.',
+      '3. Sebelum memotong kertas Buffalo, ukur kotak kalibrasi di bawah ini dengan penggaris.',
+      '4. Jika hasil ukur kotak TIDAK pas 5cm x 5cm, printer/aplikasi print masih menerapkan',
+      '   skala otomatis — cari opsi cetak lain atau nonaktifkan pengepasan halaman.',
+      '5. Tiap panel yang lebih besar dari A4 dipecah ke beberapa lembar. Sambungkan dengan',
+      '   mencocokkan angka penanda ukur (cm) di tepi tiap lembar.'
+    ];
+    let yCursor = PDF_MARGIN_CM + 1.4;
+    instruksi.forEach(line => { doc.text(line, PDF_MARGIN_CM, yCursor); yCursor += 0.5; });
+
+    // Kotak kalibrasi 5x5cm — digambar sebagai vektor asli PDF, bukan gambar raster,
+    // sehingga akurasinya tidak tergantung resolusi render.
+    const kalX = PDF_MARGIN_CM, kalY = yCursor + 0.8;
+    doc.setDrawColor(0); doc.setLineWidth(0.035);
+    doc.rect(kalX, kalY, 5, 5);
+    // silang tengah untuk memudahkan pengecekan titik tengah
+    doc.setLineWidth(0.015);
+    doc.line(kalX, kalY + 2.5, kalX + 5, kalY + 2.5);
+    doc.line(kalX + 2.5, kalY, kalX + 2.5, kalY + 5);
+    doc.setFontSize(9);
+    doc.text('Kotak kalibrasi: harus tepat 5 cm x 5 cm setelah dicetak', kalX + 5.6, kalY + 2.5);
+
+    // ---------- HALAMAN PER PANEL (DIPECAH / TILING JIKA LEBIH BESAR DARI A4) ----------
+    sisiList.forEach(side => {
+      const item = dataRenderGlobal[side];
+      const pxPerCmItem = item.pxW / item.wCm;
+      const srcCanvas = renderPanelKeKanvas(item);
+
+      const nCols = Math.max(1, Math.ceil(item.wCm / usableW));
+      const nRows = Math.max(1, Math.ceil(item.hCm / usableH));
+
+      for (let r = 0; r < nRows; r++) {
+        for (let c = 0; c < nCols; c++) {
+          doc.addPage('a4', 'portrait');
+
+          const offsetXcm = c * usableW;
+          const offsetYcm = r * usableH;
+          const tileWcm = Math.min(usableW, item.wCm - offsetXcm);
+          const tileHcm = Math.min(usableH, item.hCm - offsetYcm);
+
+          // Crop area sumber (dalam px) sesuai posisi ubin pada panel penuh
+          const sx = Math.round(offsetXcm * pxPerCmItem);
+          const sy = Math.round(offsetYcm * pxPerCmItem);
+          const sw = Math.max(1, Math.round(tileWcm * pxPerCmItem));
+          const sh = Math.max(1, Math.round(tileHcm * pxPerCmItem));
+
+          const tileCanvas = document.createElement('canvas');
+          tileCanvas.width = sw; tileCanvas.height = sh;
+          tileCanvas.getContext('2d').drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+
+          const originX = PDF_MARGIN_CM, originY = PDF_MARGIN_CM;
+          doc.addImage(tileCanvas.toDataURL('image/png'), 'PNG', originX, originY, tileWcm, tileHcm);
+
+          // Garis batas potong area cetak
+          doc.setDrawColor(150); doc.setLineWidth(0.01);
+          doc.rect(originX, originY, tileWcm, tileHcm);
+
+          // Penanda ukur untuk membantu penyambungan antar lembar
+          gambarPenandaUkur(doc, originX, originY, tileWcm, tileHcm, offsetXcm, offsetYcm);
+
+          // Header label lembar
+          doc.setFontSize(10.5); doc.setTextColor(0);
+          doc.text(`PANEL ${side.toUpperCase()}  —  Lembar kolom ${c + 1}/${nCols}, baris ${r + 1}/${nRows}`, PDF_MARGIN_CM, PDF_MARGIN_CM - 0.55);
+
+          // Footer info dimensi
+          doc.setFontSize(8); doc.setTextColor(90);
+          doc.text(
+            `Ukuran cetak lembar ini: ${tileWcm.toFixed(1)} x ${tileHcm.toFixed(1)} cm  |  Bagian dari panel penuh: ${item.wCm.toFixed(1)} x ${item.hCm.toFixed(1)} cm`,
+            PDF_MARGIN_CM, PDF_PAGE_H - PDF_MARGIN_CM + 0.6
+          );
+          if (nCols > 1 || nRows > 1) {
+            doc.text('Sambungkan ke lembar tetangga dengan mencocokkan angka penanda ukur (cm) di tepi.', PDF_MARGIN_CM, PDF_PAGE_H - PDF_MARGIN_CM + 1.0);
+          }
+          doc.setTextColor(0);
+        }
+      }
+    });
+
+    const uniqueId = `shadow-art-${Date.now()}`;
+    doc.save(`${uniqueId}-panduan-cetak-a4.pdf`);
+    showToast('PDF A4 siap cetak berhasil diunduh!');
   }
 
   function downloadBlobLink(blob, namaFile) {
