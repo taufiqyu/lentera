@@ -808,17 +808,40 @@ import struct as _struct
 
 def _stand_polygon_boundary_ray(shape: str, half_x_mm: float, half_y_or_r_mm: float,
                                  thetas: "np.ndarray") -> "np.ndarray":
-    """Titik tepi footprint (box/silinder) di sepanjang sudut `thetas`,
-    hasil perpotongan sinar dari pusat dengan tepi bentuk."""
-    pts = np.zeros((len(thetas), 2))
+    """Titik tepi footprint (box/silinder) sebanyak len(thetas) titik.
+
+    Untuk BOX: dijalankan sebagai parametrisasi KELILING (bukan potongan
+    sinar per sudut) — 4 sisi lurus, masing-masing diberi porsi titik yang
+    SELALU DIMULAI TEPAT DI POJOK. Ini penting: kalau dipakai potongan
+    sinar (ray-casting) per sudut sudut yang berjarak sama, 2 sampel yang
+    mengapit satu pojok box akan disambung garis lurus yang MEMOTONG pojok
+    itu (jadi terlihat "dipapas"/chamfer). Dengan parametrisasi keliling,
+    pojok selalu jadi titik sampel yang eksak, jadi sudut tetap tajam 90°.
+
+    Untuk SILINDER: tetap potongan sinar sudut (lingkaran, tidak ada pojok
+    yang bisa terpotong)."""
+    n = len(thetas)
+    pts = np.zeros((n, 2))
     if shape == SHAPE_BOX:
-        cos_t, sin_t = np.cos(thetas), np.sin(thetas)
-        with np.errstate(divide='ignore'):
-            tx = np.where(np.abs(cos_t) > 1e-12, half_x_mm / np.abs(cos_t), np.inf)
-            ty = np.where(np.abs(sin_t) > 1e-12, half_y_or_r_mm / np.abs(sin_t), np.inf)
-        t = np.minimum(tx, ty)
-        pts[:, 0] = t * cos_t
-        pts[:, 1] = t * sin_t
+        hx, hy = half_x_mm, half_y_or_r_mm
+        corners = np.array([
+            (hx, -hy), (hx, hy), (-hx, hy), (-hx, -hy),
+        ])
+        n_per_edge = max(1, n // 4)
+        idx = 0
+        for e in range(4):
+            c0, c1 = corners[e], corners[(e + 1) % 4]
+            for i in range(n_per_edge):
+                if idx >= n:
+                    break
+                t = i / n_per_edge
+                pts[idx] = c0 + (c1 - c0) * t
+                idx += 1
+        # jika n tidak habis dibagi 4, isi sisa titik terakhir dengan
+        # mengulang titik terakhir yang valid (tetap tepat di tepi/pojok)
+        while idx < n:
+            pts[idx] = pts[idx - 1]
+            idx += 1
     else:
         R = half_y_or_r_mm
         pts[:, 0] = R * np.cos(thetas)
@@ -972,178 +995,261 @@ def write_binary_stl(tris: List[Tuple], filepath: str, name: bytes = b"shadow_ar
 
 
 # ============================================================
-# Panel dengan pola siluet asli sebagai lubang tembus (khusus BOX dulu)
+# Panel dengan pola siluet asli sebagai lubang tembus — pendekatan VOXEL
+# + inverse ray-casting langsung ke foto sumber (bukan PNG hasil render).
+#
+# Untuk tiap voxel di "pita dinding" (dekat batas footprint, box MAUPUN
+# silinder), kita balik rumus proyeksi yang sama persis dengan yang
+# dipakai compute_mapping_box / compute_mapping_silinder:
+#     k = 1 - z_lokal/Z ;  tX = x_cm/k ;  tY = y_cm/k
+# lalu sampel foto sumber di titik itu. Piksel TERANG (>= threshold Otsu,
+# sama seperti alur render panel biasa) => voxel solid (material
+# bertahan). Piksel GELAP => voxel kosong (lubang, cahaya tembus).
+# Hasilnya otomatis menyatu tanpa sambungan/celah di sudut box maupun di
+# keliling silinder, karena semuanya 1 grid voxel yang sama.
 # ============================================================
 
-def _add_quad_ref(tris: List[Tuple], p00, p01, p11, p10, ref_dir: "np.ndarray"):
-    """Tambahkan 1 quad (2 segitiga) dengan winding yang otomatis
-    dikoreksi supaya normalnya searah ref_dir (menghindari kesalahan
-    tangan/arah tanpa perlu hitung manual per kasus)."""
-    for a, b, c in ((p00, p01, p11), (p00, p11, p10)):
-        n = np.cross(np.array(b) - np.array(a), np.array(c) - np.array(a))
-        if np.dot(n, ref_dir) < 0:
-            tris.append((tuple(a), tuple(c), tuple(b)))
+def _voxel_face_mesh(solid: "np.ndarray", voxel_mm: float,
+                     origin=(0.0, 0.0, 0.0)) -> List[Tuple]:
+    """Bangun mesh (list segitiga, koordinat mm) dari grid voxel boolean
+    3D (shape: nx,ny,nz) memakai face-culling tervektorisasi (quad hanya
+    dibuat di batas solid<->kosong, standar untuk voxel mesher). Grid HARUS
+    sudah punya "bantalan" kosong di tepi array (tidak ada voxel solid
+    yang menempel persis di indeks 0 atau -1) supaya tertutup rapat."""
+    nx, ny, nz = solid.shape
+    ox, oy, oz = origin
+    tris: List[Tuple] = []
+
+    def corner(i, j, k):
+        return (ox + i * voxel_mm, oy + j * voxel_mm, oz + k * voxel_mm)
+
+    # 6 arah: (axis, delta, corner_offsets_untuk_quad_pada_bidang_itu)
+    directions = [
+        (0, +1), (0, -1),
+        (1, +1), (1, -1),
+        (2, +1), (2, -1),
+    ]
+    for axis, delta in directions:
+        shifted = np.zeros_like(solid)
+        if axis == 0:
+            if delta == 1:
+                shifted[:-1, :, :] = solid[1:, :, :]
+            else:
+                shifted[1:, :, :] = solid[:-1, :, :]
+        elif axis == 1:
+            if delta == 1:
+                shifted[:, :-1, :] = solid[:, 1:, :]
+            else:
+                shifted[:, 1:, :] = solid[:, :-1, :]
         else:
-            tris.append((tuple(a), tuple(b), tuple(c)))
+            if delta == 1:
+                shifted[:, :, :-1] = solid[:, :, 1:]
+            else:
+                shifted[:, :, 1:] = solid[:, :, :-1]
 
+        faces = solid & ~shifted
+        idx = np.argwhere(faces)
+        if idx.size == 0:
+            continue
 
-def build_pixel_wall_mesh(mask: "np.ndarray", outer_fn, inner_fn) -> List[Tuple]:
-    """Bangun mesh solid tipis (dinding + lubang pola) dari mask piksel 2D
-    (True=material tetap ada, False=lubang/tercetak). outer_fn(row,col) dan
-    inner_fn(row,col) memetakan koordinat grid (boleh pecahan) ke titik 3D
-    (mm) di permukaan luar & dalam dinding. Teknik: per sel yang solid,
-    buat 1 kotak kecil (voxel tipis) — union semua kotak menghasilkan
-    dinding penuh dengan lubang pas di tempat pola gelap, watertight."""
-    n_rows, n_cols = mask.shape
-    tris: List[Tuple] = []
+        for i, j, k in idx:
+            i, j, k = int(i), int(j), int(k)
+            face_i = i + (1 if (axis == 0 and delta == 1) else 0)
+            face_j = j + (1 if (axis == 1 and delta == 1) else 0)
+            face_k = k + (1 if (axis == 2 and delta == 1) else 0)
 
-    def outer(r, c):
-        return np.array(outer_fn(r, c), dtype=float)
+            if axis == 0:
+                p00 = corner(face_i, j, k)
+                p01 = corner(face_i, j + 1, k)
+                p11 = corner(face_i, j + 1, k + 1)
+                p10 = corner(face_i, j, k + 1)
+                ref = (delta, 0, 0)
+            elif axis == 1:
+                p00 = corner(i, face_j, k)
+                p01 = corner(i + 1, face_j, k)
+                p11 = corner(i + 1, face_j, k + 1)
+                p10 = corner(i, face_j, k + 1)
+                ref = (0, delta, 0)
+            else:
+                p00 = corner(i, j, face_k)
+                p01 = corner(i + 1, j, face_k)
+                p11 = corner(i + 1, j + 1, face_k)
+                p10 = corner(i, j + 1, face_k)
+                ref = (0, 0, delta)
 
-    def inner(r, c):
-        return np.array(inner_fn(r, c), dtype=float)
+            n = np.cross(np.array(p01) - np.array(p00), np.array(p11) - np.array(p00))
+            if np.dot(n, ref) < 0:
+                tris.append((p00, p10, p11)); tris.append((p00, p11, p01))
+            else:
+                tris.append((p00, p01, p11)); tris.append((p00, p11, p10))
 
-    for r in range(n_rows):
-        for c in range(n_cols):
-            if not mask[r, c]:
-                continue
-            o00, o01, o11, o10 = outer(r, c), outer(r, c + 1), outer(r + 1, c + 1), outer(r + 1, c)
-            i00, i01, i11, i10 = inner(r, c), inner(r, c + 1), inner(r + 1, c + 1), inner(r + 1, c)
-
-            center_outer = (o00 + o01 + o11 + o10) / 4.0
-            center_inner = (i00 + i01 + i11 + i10) / 4.0
-            ref_out = center_outer - center_inner  # arah "keluar" permukaan luar
-
-            _add_quad_ref(tris, o00, o01, o11, o10, ref_out)    # permukaan luar
-            _add_quad_ref(tris, i00, i01, i11, i10, -ref_out)   # permukaan dalam
-
-            # dinding samping tiap sel — hanya jika tetangga itu BUKAN solid
-            # (celah/lubang atau tepi grid), memakai titik tengah sel
-            # tetangga (via outer_fn, boleh di luar grid) sebagai referensi arah keluar
-            edges = (
-                (-1, 0, o00, o01, i00, i01),
-                (1, 0, o10, o11, i10, i11),
-                (0, -1, o00, o10, i00, i10),
-                (0, 1, o01, o11, i01, i11),
-            )
-            for dr, dc, oa, ob, ia, ib in edges:
-                nr, nc = r + dr, c + dc
-                if 0 <= nr < n_rows and 0 <= nc < n_cols and mask[nr, nc]:
-                    continue
-                neighbor_center = outer(nr + 0.5, nc + 0.5)
-                cur_center = outer(r + 0.5, c + 0.5)
-                ref_side = neighbor_center - cur_center
-                _add_quad_ref(tris, oa, ob, ib, ia, ref_side)
     return tris
 
 
-def _box_wall_uv_to_xyz(side: str, w_cm: float, h_cm: float,
-                        X_mm: float, Y_mm: float,
-                        panel_bottom_mm: float, offset_mm: float):
-    """Return fungsi f(row,col) -> (x,y,z) mm untuk sisi box tertentu,
-    pada jarak `offset_mm` dari permukaan luar (0=luar, +ke dalam).
-    Orientasi kiri/kanan gambar disamakan dengan compute_mapping_box."""
-    w_mm = w_cm * 10.0
-    h_mm = h_cm * 10.0
-
-    def f(row, col):
-        u = col  # akan dibagi n_cols oleh caller (lihat wrapper di bawah)
-        v = row
-        return u, v
-
-    if side == 'Kanan':
-        def fn(row, col, n_rows, n_cols):
-            u = col / n_cols
-            v = row / n_rows
-            y = w_mm / 2.0 - u * w_mm
-            z = panel_bottom_mm + h_mm * (1.0 - v)
-            x = X_mm / 2.0 - offset_mm
-            return (x, y, z)
-    elif side == 'Kiri':
-        def fn(row, col, n_rows, n_cols):
-            u = col / n_cols
-            v = row / n_rows
-            y = -w_mm / 2.0 + u * w_mm
-            z = panel_bottom_mm + h_mm * (1.0 - v)
-            x = -X_mm / 2.0 + offset_mm
-            return (x, y, z)
-    elif side == 'Atas':
-        def fn(row, col, n_rows, n_cols):
-            u = col / n_cols
-            v = row / n_rows
-            x = -w_mm / 2.0 + u * w_mm
-            z = panel_bottom_mm + h_mm * (1.0 - v)
-            y = Y_mm / 2.0 - offset_mm
-            return (x, y, z)
-    else:  # 'Bawah'
-        def fn(row, col, n_rows, n_cols):
-            u = col / n_cols
-            v = row / n_rows
-            x = w_mm / 2.0 - u * w_mm
-            z = panel_bottom_mm + h_mm * (1.0 - v)
-            y = -Y_mm / 2.0 + offset_mm
-            return (x, y, z)
-    return fn
+def _load_source_for_voxel(config: "ProjectConfig"):
+    """Muat ulang foto sumber & hitung ulang parameter yang identik dengan
+    yang dipakai run_engine (cx0, cy0, scale_cm_per_px, threshold Otsu),
+    supaya sampling voxel PERSIS sama dengan alur render panel biasa."""
+    src_img = cv2.imread(config.image_path, cv2.IMREAD_GRAYSCALE)
+    if src_img is None:
+        return None
+    h_src, w_src = src_img.shape
+    cx0, cy0 = w_src / 2.0, h_src / 2.0
+    scale_cm_per_px = config.source_size_cm / w_src
+    thresh, _ = cv2.threshold(src_img, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    return src_img, cx0, cy0, scale_cm_per_px, thresh
 
 
-def build_panel_walls_mesh_box(results: List[Dict], config: "ProjectConfig",
-                               panel_bottom_mm: float) -> List[Tuple]:
-    """Baca ulang PNG panel box (Kanan/Kiri/Atas/Bawah) yang SUDAH tersimpan
-    (tidak mengubah file itu), lalu bangun dinding solid tipis dengan lubang
-    persis di pola siluetnya (grid piksel yang diresample ke resolusi cetak
-    3D), ditempatkan di posisi 3D yang benar mengelilingi tiang."""
-    X_mm = config.X * 10.0
-    Y_mm = config.Y * 10.0
+def _sample_source_solid(x_cm: "np.ndarray", y_cm: "np.ndarray", z_local_cm: "np.ndarray",
+                         Z: float, src_img: "np.ndarray", cx0: float, cy0: float,
+                         scale_cm_per_px: float, thresh: float) -> "np.ndarray":
+    """Versi tervektorisasi dari rumus proyeksi compute_mapping_box /
+    compute_mapping_silinder, DIBALIK: dari posisi 3D nyata -> koordinat
+    sampel di foto sumber. Return array boolean (True = solid/material)."""
+    k = 1.0 - (z_local_cm / Z)
+    k_safe = np.where(k > 0.001, k, 1.0)  # hindari div-by-zero; ditangani via valid_mask
+    tX = x_cm / k_safe
+    tY = y_cm / k_safe
+    sx = (tX / scale_cm_per_px) + cx0
+    sy = cy0 - (tY / scale_cm_per_px)
+
+    h_src, w_src = src_img.shape
+    ix = np.round(sx).astype(np.int64)
+    iy = np.round(sy).astype(np.int64)
+    in_bounds = (ix >= 0) & (ix < w_src) & (iy >= 0) & (iy < h_src)
+
+    # Di luar batas foto ATAU k tidak valid (titik di atas ketinggian lampu)
+    # -> default SOLID (aman secara struktur, apa pun konvensi warnanya).
+    ix_c = np.clip(ix, 0, w_src - 1)
+    iy_c = np.clip(iy, 0, h_src - 1)
+    sampled = src_img[iy_c, ix_c] < thresh  # GELAP = material bertahan (solid); TERANG = lubang
+    solid = np.where(in_bounds & (k > 0.001), sampled, True)
+    return solid
+
+
+def build_panel_voxel_mesh(config: "ProjectConfig", results: List[Dict],
+                           panel_bottom_mm: float, voxel_mm: float = 1.0) -> List[Tuple]:
+    """Bangun mesh dinding panel (dengan lubang pola siluet asli) sebagai
+    SATU grid voxel utuh yang menyelimuti seluruh footprint (box: 4 sisi
+    sekaligus; silinder: seluruh keliling) — otomatis menyatu tanpa celah
+    di sudut/sambungan, karena semuanya 1 solid grid."""
+    src_data = _load_source_for_voxel(config)
+    if src_data is None:
+        log.warning("[!] Tidak bisa memuat foto sumber untuk voxel panel, dilewati.")
+        return []
+    src_img, cx0, cy0, scale_cm_per_px, thresh = src_data
+
     wall_mm = config.stand_panel_wall_mm
-    res = config.stand_panel_resolution_px_cm
-    tris: List[Tuple] = []
+    if voxel_mm > wall_mm / 2.5:
+        voxel_mm_new = wall_mm / 2.5
+        log.info(f"    - Resolusi voxel diperhalus otomatis {voxel_mm:.2f}mm -> "
+                 f"{voxel_mm_new:.2f}mm (supaya dinding tipis melengkung tetap watertight)")
+        voxel_mm = voxel_mm_new
+    margin_mm = voxel_mm * 2  # bantalan kosong di tepi grid
 
-    for res_item in results:
-        side = res_item.get("side")
-        if side not in ('Kanan', 'Kiri', 'Atas', 'Bawah'):
-            continue  # lewati 'Alas' (bukan dinding berdiri)
-        png_path = res_item["png_path"]
-        w_cm, h_cm = res_item["w_cm"], res_item["h_cm"]
-        if not os.path.isfile(png_path) or w_cm <= 0 or h_cm <= 0:
-            continue
+    if config.shape == SHAPE_BOX:
+        half_x = (config.X * 10.0) / 2.0
+        half_y = (config.Y * 10.0) / 2.0
+        h_per_side = {r["side"]: r["h_cm"] * 10.0 for r in results
+                      if r.get("side") in ("Kanan", "Kiri", "Atas", "Bawah")}
+        if not h_per_side:
+            return []
+        max_h_mm = max(h_per_side.values())
 
-        img = cv2.imread(png_path, cv2.IMREAD_GRAYSCALE)
-        if img is None:
-            continue
+        nx = int(math.ceil((2 * half_x + 2 * margin_mm) / voxel_mm))
+        ny = int(math.ceil((2 * half_y + 2 * margin_mm) / voxel_mm))
+        nz = int(math.ceil((max_h_mm + 2 * margin_mm) / voxel_mm))
+        ox, oy, oz = -half_x - margin_mm, -half_y - margin_mm, panel_bottom_mm - margin_mm
 
-        n_cols = max(1, int(round(w_cm * res)))
-        n_rows = max(1, int(round(h_cm * res)))
-        small = cv2.resize(img, (n_cols, n_rows), interpolation=cv2.INTER_AREA)
-        mask = small > 127  # True = putih = material tetap ada; hitam = lubang pola
+        xs = ox + (np.arange(nx) + 0.5) * voxel_mm
+        ys = oy + (np.arange(ny) + 0.5) * voxel_mm
+        zs = oz + (np.arange(nz) + 0.5) * voxel_mm
+        X3, Y3, Z3 = np.meshgrid(xs, ys, zs, indexing='ij')
 
-        fn = _box_wall_uv_to_xyz(side, w_cm, h_cm, X_mm, Y_mm, panel_bottom_mm, 0.0)
-        fn_inner = _box_wall_uv_to_xyz(side, w_cm, h_cm, X_mm, Y_mm, panel_bottom_mm, wall_mm)
+        dist = np.minimum(half_x - np.abs(X3), half_y - np.abs(Y3))
+        in_band = (dist >= 0) & (dist <= wall_mm)
 
-        outer_fn = lambda r, c, _fn=fn: _fn(r, c, n_rows, n_cols)
-        inner_fn = lambda r, c, _fn=fn_inner: _fn(r, c, n_rows, n_cols)
+        z_local_cm = (Z3 - panel_bottom_mm) / 10.0
+        x_cm, y_cm = X3 / 10.0, Y3 / 10.0
 
-        wall_tris = build_pixel_wall_mesh(mask, outer_fn, inner_fn)
-        tris.extend(wall_tris)
-        log.info(f"    - Panel {side}: {len(wall_tris)} segitiga ({n_cols}x{n_rows} sel)")
+        solid_total = np.zeros((nx, ny, nz), dtype=bool)
+        side_test = {
+            "Kanan": X3 >= 0,
+            "Kiri": X3 < 0,
+            "Atas": Y3 >= 0,
+            "Bawah": Y3 < 0,
+        }
+        # sisi mana yg relevan ditentukan berdasar mana yg lebih dekat batasnya
+        near_x = (half_x - np.abs(X3)) <= (half_y - np.abs(Y3))
+        for side, mask_side in side_test.items():
+            axis_pref = near_x if side in ("Kanan", "Kiri") else ~near_x
+            h_mm = h_per_side.get(side, 0.0)
+            within_height = z_local_cm <= (h_mm / 10.0)
+            cell_mask = in_band & mask_side & axis_pref & within_height
+            if not np.any(cell_mask):
+                continue
+            solid_here = _sample_source_solid(
+                x_cm[cell_mask], y_cm[cell_mask], z_local_cm[cell_mask],
+                config.Z, src_img, cx0, cy0, scale_cm_per_px, thresh
+            )
+            solid_total[cell_mask] |= solid_here
 
-    return tris
+        return _voxel_face_mesh(solid_total, voxel_mm, origin=(ox, oy, oz))
+
+    else:  # SHAPE_SILINDER
+        R = (config.diameter * 10.0) / 2.0
+        panel_h_mm = max((r["h_cm"] * 10.0 for r in results), default=0.0)
+        if panel_h_mm <= 0:
+            return []
+
+        half = R + margin_mm
+        nx = int(math.ceil((2 * half) / voxel_mm))
+        ny = nx
+        nz = int(math.ceil((panel_h_mm + 2 * margin_mm) / voxel_mm))
+        ox, oy, oz = -half, -half, panel_bottom_mm - margin_mm
+
+        xs = ox + (np.arange(nx) + 0.5) * voxel_mm
+        ys = oy + (np.arange(ny) + 0.5) * voxel_mm
+        zs = oz + (np.arange(nz) + 0.5) * voxel_mm
+        X3, Y3, Z3 = np.meshgrid(xs, ys, zs, indexing='ij')
+
+        r_center = np.sqrt(X3 ** 2 + Y3 ** 2)
+        dist = R - r_center
+        z_local_cm = (Z3 - panel_bottom_mm) / 10.0
+        in_band = (dist >= 0) & (dist <= wall_mm) & (z_local_cm <= panel_h_mm / 10.0)
+        if not np.any(in_band):
+            return []
+
+        theta = np.arctan2(Y3[in_band], X3[in_band])
+        x_cm_wall = (R / 10.0) * np.cos(theta)
+        y_cm_wall = (R / 10.0) * np.sin(theta)
+
+        solid_here = _sample_source_solid(
+            x_cm_wall, y_cm_wall, z_local_cm[in_band],
+            config.Z, src_img, cx0, cy0, scale_cm_per_px, thresh
+        )
+        solid_total = np.zeros((nx, ny, nz), dtype=bool)
+        solid_total[in_band] = solid_here
+
+        return _voxel_face_mesh(solid_total, voxel_mm, origin=(ox, oy, oz))
 
 
 def build_stand_stl(config: "ProjectConfig", results: Optional[List[Dict]] = None) -> Optional[str]:
-    """Buat file STL kompartemen+tiang(+panel jika box) di config.out_dir.
+    """Buat file STL kompartemen+tiang+panel di config.out_dir.
     Return path, atau None jika gagal."""
     try:
         tris = build_stand_mesh(config)
 
-        if config.stand_include_panels and config.shape == SHAPE_BOX and results:
+        if config.stand_include_panels and results:
             h = _stand_compute_heights(config)
             panel_bottom_mm = h["lid_z1"]
-            log.info("[*] Menyisipkan pola panel ke STL (box)...")
-            panel_tris = build_panel_walls_mesh_box(results, config, panel_bottom_mm)
+            log.info("[*] Menyisipkan pola panel ke STL (voxel + ray-casting ke foto sumber)...")
+            panel_tris = build_panel_voxel_mesh(
+                config, results, panel_bottom_mm,
+                voxel_mm=10.0 / config.stand_panel_resolution_px_cm,
+            )
+            log.info(f"    - Panel: {len(panel_tris)} segitiga")
             tris.extend(panel_tris)
-        elif config.stand_include_panels and config.shape == SHAPE_SILINDER:
-            log.info("[!] Panel-di-STL untuk bentuk silinder belum didukung — "
-                     "STL hanya berisi kompartemen+tiang.")
 
         stl_path = os.path.join(config.out_dir, "alas_tiang_lampu.stl")
         write_binary_stl(tris, stl_path)
@@ -1489,6 +1595,24 @@ def run_interactive_menu() -> Optional[ProjectConfig]:
                 "Ketebalan dinding kompartemen [mm]:", default="2.0", validate=FV(0.5, 20)
             ).ask() or 2.0)
 
+    include_panels = True
+    panel_wall_mm = 1.6
+    panel_res = 8.0
+    if include_stand:
+        include_panels = questionary.confirm(
+            "Sertakan pola siluet asli sebagai lubang tembus di panel STL "
+            "(dinding tiang dicetak menyatu dengan pola)?",
+            default=True,
+        ).ask()
+        if include_panels:
+            panel_wall_mm = float(questionary.text(
+                "Ketebalan dinding panel [mm]:", default="1.6", validate=FV(0.4, 10)
+            ).ask() or 1.6)
+            panel_res = float(questionary.text(
+                "Resolusi pola panel [piksel/cm] (makin tinggi makin detail tapi makin berat):",
+                default="8.0", validate=FV(2, 30)
+            ).ask() or 8.0)
+
     # Folder output SENGAJA tidak ditanyakan ke user — dibuat otomatis dengan
     # nama unik (timestamp + random) di generate_output_dir(), supaya tidak
     # ada risiko path aneh/tabrakan/menimpa hasil render sebelumnya.
@@ -1500,6 +1624,8 @@ def run_interactive_menu() -> Optional[ProjectConfig]:
         include_stand=include_stand, stand_lid_thickness_mm=lid_thickness,
         stand_compartment_wall_mm=wall_thickness,
         stand_compartment_height_mm=compartment_height_mm,
+        stand_include_panels=include_panels, stand_panel_wall_mm=panel_wall_mm,
+        stand_panel_resolution_px_cm=panel_res,
     )
 
 
@@ -1530,6 +1656,12 @@ def parse_cli_args() -> Tuple[ProjectConfig, argparse.Namespace]:
                          help="Diameter luar tiang lampu (mm)")
     parser.add_argument("--stand-id", type=float, default=4.0,
                          help="Diameter dalam/lubang kabel tiang lampu (mm)")
+    parser.add_argument("--no-stand-panels", action="store_true",
+                         help="Jangan sisipkan pola siluet ke panel STL (tiang polos saja)")
+    parser.add_argument("--stand-panel-wall", type=float, default=1.6,
+                         help="Ketebalan dinding panel STL (mm)")
+    parser.add_argument("--stand-panel-res", type=float, default=8.0,
+                         help="Resolusi pola panel STL (piksel/cm)")
     parser.add_argument(
         "--out-base", default="hasil_render",
         help="Folder INDUK tempat folder hasil render (nama folder render selalu dibuat otomatis & unik)",
@@ -1555,6 +1687,9 @@ def parse_cli_args() -> Tuple[ProjectConfig, argparse.Namespace]:
         stand_compartment_wall_mm=args.stand_wall_thickness,
         stand_compartment_height_mm=args.stand_compartment_cm * 10.0,
         stand_pole_od_mm=args.stand_od, stand_pole_id_mm=args.stand_id,
+        stand_include_panels=not args.no_stand_panels,
+        stand_panel_wall_mm=args.stand_panel_wall,
+        stand_panel_resolution_px_cm=args.stand_panel_res,
     )
     return config, args
 
