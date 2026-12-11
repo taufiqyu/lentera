@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shadow Art — Silinder (Mode Gulung)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg:           #eef1f5;
+    --panel:        #ffffff;
+    --panel-raised: #f7f9fb;
+    --canvas:       #eceff3;
+    --line:         #dde3ea;
+    --line-bright:  #c3ccd8;
+    --ink:          #17212e;
+    --ink-dim:      #57687a;
+    --ink-faint:    #93a2b3;
+    --accent:       #2563eb;
+    --accent-dim:   #bcd0f7;
+    --accent-ink:   #ffffff;
+    --red:          #dc2626;
+    --green:        #16a34a;
+    --radius:       8px;
+    --shadow-card:  0 1px 2px rgba(23,33,46,0.04), 0 1px 8px rgba(23,33,46,0.05);
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; padding:0;
+    background:
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
+      var(--bg);
+    color:var(--ink);
+    font-family:'IBM Plex Sans', sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--accent-dim); color:var(--ink); }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:28px 20px 80px; }
+
+  .head{ border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:26px; }
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.18em;
+    color:var(--accent); text-transform:uppercase; margin-bottom:8px; display:flex; align-items:center; gap:8px;
+  }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  .head h1{ margin:0; font-size:26px; font-weight:700; letter-spacing:-.01em; color:var(--ink); }
+  .head .sub{ color:var(--ink-dim); font-size:13.5px; margin-top:6px; max-width:680px; line-height:1.55; }
+
+  .layout{ display:grid; grid-template-columns:380px 1fr; gap:20px; align-items:start; }
+  .layout .preview-col{ min-width:0; }
+  @media (max-width: 960px){ .layout{ grid-template-columns:1fr; } }
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow-card); padding:20px; position:relative; overflow:hidden;
+  }
+  .panel::before{
+    content:''; position:absolute; top:0; left:0; right:0; height:3px;
+    background:linear-gradient(90deg, var(--accent), var(--accent-dim) 60%, transparent);
+  }
+  .panel-label{
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.1em;
+    color:var(--ink-dim); text-transform:uppercase; margin-bottom:14px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .step-num{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:18px; height:18px; border-radius:4px; background:var(--accent); color:var(--accent-ink);
+    font-size:9.5px; font-weight:700; flex-shrink:0;
+  }
+
+  .dropzone{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    width:100%; border:1.5px dashed var(--line-bright); border-radius:var(--radius);
+    padding:32px 16px; text-align:center; cursor:pointer; transition:all .15s ease;
+    background:var(--panel-raised);
+  }
+  .dropzone:hover, .dropzone.drag{ border-color:var(--accent); background:#eef4ff; }
+  .dropzone input{ display:none; }
+  .dropzone .icon{
+    flex-shrink:0; width:38px; height:38px; margin-bottom:12px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:50%; background:var(--panel); border:1px solid var(--line-bright);
+    color:var(--ink-faint); transition:all .15s ease;
+  }
+  .dropzone:hover .icon, .dropzone.drag .icon{ border-color:var(--accent); color:var(--accent); }
+  .dropzone .icon svg{ width:17px; height:17px; }
+  .dropzone .main-text{ font-family:'IBM Plex Mono', monospace; font-size:12.5px; color:var(--ink-dim); font-weight:500; }
+  .dropzone .sub-text{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-faint); margin-top:5px; max-width:260px; line-height:1.4; }
+
+  .file-card{ display:none; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:var(--panel); }
+  .file-card.show{ display:block; }
+  .file-thumb{
+    background:var(--canvas);
+    background-image:
+      linear-gradient(45deg, var(--line) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--line) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--line) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--line) 75%);
+    background-size:14px 14px; background-position:0 0, 0 7px, 7px -7px, -7px 0px;
+    display:flex; align-items:center; justify-content:center; padding:14px; min-height:120px;
+  }
+  .file-thumb img{ max-width:100%; max-height:160px; display:block; border-radius:3px; box-shadow:0 1px 4px rgba(23,33,46,0.12); }
+  .file-info{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:11px 14px; border-top:1px solid var(--line); background:var(--panel-raised);
+  }
+  .file-info .details{ min-width:0; }
+  .file-info .fname{ font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .file-info .fmeta{ font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--ink-faint); margin-top:3px; }
+  .btn-change{
+    flex-shrink:0; background:var(--panel); border:1px solid var(--line-bright); color:var(--ink-dim);
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.03em;
+    border-radius:6px; padding:7px 12px; cursor:pointer; text-transform:uppercase; transition:all .15s ease;
+  }
+  .btn-change:hover{ border-color:var(--accent); color:var(--accent); }
+
+  .section-divider{ height:1px; background:var(--line); margin:18px 0; }
+
+  .field-grid{ display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
+  .field label{ display:block; font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.05em; color:var(--ink-dim); margin-bottom:6px; text-transform:uppercase; }
+  .field label .unit{ color:var(--accent); font-weight:600; }
+  .field input[type=number]{
+    width:100%; background:var(--panel); border:1px solid var(--line-bright); border-radius:6px;
+    color:var(--ink); font-family:'IBM Plex Mono', monospace; font-size:13.5px; font-weight:500;
+    padding:9px 10px; transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  .field input[type=number]:focus{ outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  .field input[type=range]{ width:100%; accent-color:var(--accent); }
+  .field .range-val{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--accent); font-weight:600; float:right; }
+  .field select{
+    width:100%; background:var(--panel); border:1px solid var(--line-bright); border-radius:6px;
+    color:var(--ink); font-family:'IBM Plex Mono', monospace; font-size:13px; padding:9px 10px;
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  .field select:focus{ outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+
+  .toggle-row{
+    display:flex; align-items:center; gap:8px; margin-top:12px;
+    font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--ink-dim); cursor:pointer; user-select:none;
+  }
+  .toggle-row input{ accent-color:var(--accent); width:15px; height:15px; cursor:pointer; margin:0; }
+
+  .btn-render{
+    width:100%; background:var(--accent); color:var(--accent-ink); border:none; border-radius:6px;
+    font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:12.5px; letter-spacing:.04em;
+    padding:12px; cursor:pointer; margin-top:18px; text-transform:uppercase;
+    transition:filter .15s ease, transform .1s ease; box-shadow:0 1px 2px rgba(37,99,235,0.25);
+  }
+  .btn-render:hover:not(:disabled){ filter:brightness(1.08); }
+  .btn-render:active:not(:disabled){ transform:scale(.99); }
+  .btn-render:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; }
+
+  .meta-line{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-dim); margin-top:12px; line-height:1.65; }
+  .meta-line b{ color:var(--ink); font-weight:600; }
+  .info-box { background: #eef4ff; border: 1px solid var(--accent-dim); border-radius: 6px; padding: 10px 12px; font-size: 11.5px; color: var(--accent); font-weight: 500; margin-top: 12px; }
+
+  .export-bar{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+  .btn-export{
+    background:var(--panel); border:1px solid var(--line-bright); color:var(--ink);
+    font-family:'IBM Plex Mono', monospace; font-weight:500; font-size:11px; letter-spacing:.02em;
+    padding:11px 8px; border-radius:6px; cursor:pointer; text-transform:uppercase; transition:all .15s ease;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .btn-export:hover:not(:disabled){ border-color:var(--accent); color:var(--accent); background:#eef4ff; }
+  .btn-export:disabled{ opacity:.35; cursor:not-allowed; }
+  .btn-export.full{ grid-column:1 / -1; }
+  .btn-export.highlight{ border-color:var(--accent); color:var(--accent); background:#eef4ff; }
+  .btn-export.highlight:hover:not(:disabled){ border-color:var(--accent); background:#e3edff; }
+
+  .preview-empty{
+    border:1px dashed var(--line-bright); border-radius:var(--radius); padding:70px 24px;
+    text-align:center; color:var(--ink-faint); font-family:'IBM Plex Mono', monospace; font-size:12.5px; line-height:1.7;
+    background:var(--panel);
+  }
+  .stage-card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; margin-bottom:16px; box-shadow:var(--shadow-card); }
+  .stage-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; border-bottom:1px solid var(--line); background:var(--panel-raised);
+  }
+  .stage-name{ font-family:'IBM Plex Mono', monospace; font-size:11.5px; letter-spacing:.1em; font-weight:600; color:var(--ink); }
+  .stage-meta{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-faint); }
+  .canvas-stage{
+    background:var(--canvas);
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:20px 20px; background-position:center;
+    padding:16px; display:flex; align-items:center; justify-content:flex-start;
+    overflow-x:auto; overflow-y:hidden;
+  }
+  .canvas-stage canvas{ max-width:none; height:auto; display:block; border: 1px solid var(--line-bright); background:#fff; flex-shrink:0; }
+  .canvas-stage img{ display:block; border: 1px solid var(--line-bright); background:#fff; max-width:none; flex-shrink:0; }
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--ink); border:1px solid var(--ink); color:#fff;
+    font-family:'IBM Plex Mono', monospace; font-size:12.5px; padding:11px 18px; border-radius:8px;
+    opacity:0; pointer-events:none; transition:all .25s ease; box-shadow:0 8px 24px rgba(23,33,46,0.25); z-index:50;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.warn{ background:#fef2f2; border-color:#fecaca; color:var(--red); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow"><span class="dot"></span>Mode Gulung · Proyeksi Silinder</div>
+      <h1>Shadow Art — Silinder (Pipa PVC)</h1>
+      <div class="sub">Untuk pola yang dicetak lalu digulung mengelilingi pipa PVC dan diukir. Bisa dipecah jadi beberapa segmen jika keliling terlalu besar untuk satu lembar utuh.</div>
+    </div>
+
+    <div class="layout">
+      <!-- Controls -->
+      <div class="panel">
+        <div class="panel-label"><span class="step-num">01</span>Upload Gambar</div>
+        <label class="dropzone" id="dropzone">
+          <span class="icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4M12 4l-4 4M12 4l4 4"/>
+              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+            </svg>
+          </span>
+          <div class="main-text">Tap untuk pilih gambar</div>
+          <div class="sub-text">PNG / JPG, wajib berukuran persegi (1:1) dan siluet hitam-putih.</div>
+          <input type="file" id="fileInput" accept="image/*" />
+        </label>
+
+        <div class="file-card" id="fileCard">
+          <div class="file-thumb"><img id="thumbImg" alt="pratinjau" /></div>
+          <div class="file-info">
+            <div class="details">
+              <div class="fname" id="fname"></div>
+              <div class="fmeta" id="fmeta"></div>
+            </div>
+            <button type="button" class="btn-change" id="btnChange">Ganti</button>
+          </div>
+        </div>
+
+        <div class="info-box">
+          Penting: Pastikan desain yang diunggah berupa gambar kotak sempurna (rasio 1:1) dengan warna siluet murni hitam dan putih.
+        </div>
+
+        <div class="section-divider"></div>
+
+        <div class="panel-label"><span class="step-num">02</span>Dimensi Silinder</div>
+        <div class="field">
+          <label>Z — Tinggi Lampu <span class="unit">cm</span></label>
+          <input type="number" id="dimZ" value="10" step="0.1" />
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label>Metode Ukur Pipa</label>
+          <select id="metodeUkur">
+            <option value="diameter" selected>Diameter (cm)</option>
+            <option value="keliling">Keliling / Lingkar (cm) — ukur pakai tali/pita</option>
+          </select>
+        </div>
+        <div class="field" id="fieldDiameter" style="margin-top:12px;">
+          <label>Diameter Pipa <span class="unit">cm</span></label>
+          <input type="number" id="diameterCm" value="20" step="0.1" min="0.1" />
+        </div>
+        <div class="field" id="fieldKeliling" style="margin-top:12px; display:none;">
+          <label>Keliling Pipa <span class="unit">cm</span></label>
+          <input type="number" id="kelilingCm" value="62.8" step="0.1" min="0.1" />
+        </div>
+        <div class="meta-line" id="tinggiPanelInfo" style="margin-top:8px;"></div>
+        <div class="field" style="margin-top:12px;">
+          <label>Resolusi Render <span class="unit">px/cm</span> <span class="range-val" id="resVal">100</span></label>
+          <input type="range" id="renderRes" min="20" max="100" step="5" value="100" />
+        </div>
+
+        <div class="section-divider"></div>
+
+        <div class="panel-label"><span class="step-num">03</span>Segmentasi &amp; Sambungan</div>
+        <div class="field">
+          <label>Jumlah Segmen</label>
+          <input type="number" id="jumlahSegmen" value="1" step="1" min="1" />
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label>Lebar Tab Lem (tiap sambungan) <span class="unit">cm</span></label>
+          <input type="number" id="tabLemCm" value="1" step="0.1" min="0" />
+        </div>
+        <label class="toggle-row"><input type="checkbox" id="lanjutkanPola" checked /> Lanjutkan pola di area tab (jahitan tak terlihat)</label>
+        <div class="meta-line" style="margin-top:6px;">Jumlah Segmen = 1 → satu lembar pola menerus penuh keliling. Jika &gt;1, keliling dibagi rata jadi beberapa potongan yang disambung berurutan; tiap sambungan diberi tab lem yang sama. Ukur keliling pipa asli dengan pita/tali — diameter di kemasan PVC seringkali tidak presisi.</div>
+
+        <button type="button" class="btn-render" id="btnProses" disabled>⚙ Deteksi &amp; Render Pola Silinder</button>
+
+        <div class="meta-line" id="metaInfo" style="text-align: center; margin-top: 14px;"></div>
+
+        <div class="export-bar">
+          <button type="button" class="btn-export" id="btnPng" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Unduh PNG (ZIP)
+          </button>
+          <button type="button" class="btn-export" id="btnSvg" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Unduh SVG (ZIP)
+          </button>
+          <button type="button" class="btn-export full highlight" id="btnPdf" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6"/><path d="M9 15h1M9 12h6M9 18h6"/></svg>
+            Unduh PDF A4 Landscape (Skala 1:1)
+          </button>
+        </div>
+        <div class="meta-line" style="margin-top:8px;">PDF dicetak dalam satuan cm sebenarnya, orientasi landscape, dipecah otomatis jadi beberapa lembar berurutan jika satu segmen masih lebih lebar dari satu halaman A4. Kotak kalibrasi 5×5cm ada di halaman pertama.</div>
+      </div>
+
+      <!-- Preview -->
+      <div class="preview-col">
+        <div class="stage-card" id="previewCard" style="display:none;">
+          <div class="stage-head">
+            <div class="stage-name">MASK BINER SUMBER</div>
+            <div class="stage-meta" id="previewMeta"></div>
+          </div>
+          <div class="canvas-stage" style="justify-content:center;"><canvas id="viewCanvas" style="max-height: 240px; border:none;"></canvas></div>
+        </div>
+
+        <div id="emptyPreview" class="preview-empty">
+          Belum ada hasil.<br/>Upload gambar, atur diameter/keliling pipa, lalu tekan <b style="color:var(--ink)">Deteksi &amp; Render Pola Silinder</b>.
+        </div>
+
+        <div id="polaPreviewArea"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script id="worker-script" type="text/plain">
+'use strict';
+/* ===== Worker umum: sampling, kontur subpiksel (marching squares), RDP, clipping ===== */
+const THRESH = 127.5;
+const MAX_CELLS = 120e6;       // batas aman memori per panel (1 byte/sel)
+let G = null;                  // konfigurasi global dari thread utama
+let LUM = null;                // Uint8Array 0..255 (0 = putih, 255 = hitam pekat)
+
+function sampleBilinear(fx, fy) {
+  const w = G.w, h = G.h;
+  if (fx < 0 || fx > w - 1 || fy < 0 || fy > h - 1) return 0;
+  const x0 = fx | 0, y0 = fy | 0;
+  const x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
+  const dx = fx - x0, dy = fy - y0;
+  const r0 = y0 * w, r1 = y1 * w;
+  const top = LUM[r0 + x0] * (1 - dx) + LUM[r0 + x1] * dx;
+  const bot = LUM[r1 + x0] * (1 - dx) + LUM[r1 + x1] * dx;
+  return top * (1 - dy) + bot * dy;
+}
+
+function subCount(f, cap) {
+  const n = Math.ceil(f - 0.15);
+  return n < 1 ? 1 : (n > cap ? cap : n);
+}
+
+const _pa = [0, 0], _pb = [0, 0];
+// Jejak satu piksel keluaran di ruang gambar sumber (px sumber per px keluaran)
+function footprint(proj, g, z) {
+  const hh = 0.5 / G.ppc;
+  let fh = 1, fv = 1;
+  if (proj(g - hh, z, _pa) && proj(g + hh, z, _pb)) fh = Math.hypot(_pb[0] - _pa[0], _pb[1] - _pa[1]);
+  if (proj(g, z + hh, _pa) && proj(g, z - hh, _pb)) fv = Math.hypot(_pb[0] - _pa[0], _pb[1] - _pa[1]);
+  return [fh, fv];
+}
+
+// Medan (Uint8) berukuran (pxW+4)x(pxH+4): isi panel di offset 2.
+// Lingkar 1 = replikasi tepi, lingkar 0 = nol paksa (menjamin semua kontur tertutup).
+function padField(field, pxW, pxH) {
+  const gw = pxW + 4, gh = pxH + 4;
+  for (let q = 0; q < pxH; q++) {
+    const base = (q + 2) * gw;
+    field[base + 1] = field[base + 2];
+    field[base + pxW + 2] = field[base + pxW + 1];
+  }
+  for (let x = 1; x < gw - 1; x++) {
+    field[gw + x] = field[2 * gw + x];
+    field[(gh - 2) * gw + x] = field[(gh - 3) * gw + x];
+  }
+}
+
+function countSolid(field, pxW, pxH) {
+  const gw = pxW + 4;
+  let n = 0;
+  for (let q = 0; q < pxH; q++) {
+    const base = (q + 2) * gw + 2;
+    for (let p = 0; p < pxW; p++) if (field[base + p] >= 128) n++;
+  }
+  return n;
+}
+
+// Marching squares: iso-kontur 127.5 dengan interpolasi linear. Mengembalikan loop tertutup
+// (array datar [x0,y0,x1,y1,...]) dalam koordinat tepi-piksel panel (0..pxW, 0..pxH).
+function traceIso(field, gw, gh) {
+  const nV = gw * gh;
+  const idMap = new Map();
+  const xs = [], ys = [], na = [], nb = [];
+  function node(id, x, y) {
+    let i = idMap.get(id);
+    if (i === undefined) { i = xs.length; idMap.set(id, i); xs.push(x); ys.push(y); na.push(-1); nb.push(-1); }
+    return i;
+  }
+  function link(p, q) {
+    if (na[p] < 0) na[p] = q; else nb[p] = q;
+    if (na[q] < 0) na[q] = p; else nb[q] = p;
+  }
+  for (let j = 0; j < gh - 1; j++) {
+    let o = j * gw;
+    for (let i = 0; i < gw - 1; i++, o++) {
+      const a = field[o], b = field[o + 1], c = field[o + gw + 1], d = field[o + gw];
+      const cs = (a >= 128 ? 1 : 0) | (b >= 128 ? 2 : 0) | (c >= 128 ? 4 : 0) | (d >= 128 ? 8 : 0);
+      if (cs === 0 || cs === 15) continue;
+      const oo = o;
+      const T = () => node(oo, i + (THRESH - a) / (b - a), j);
+      const B = () => node(oo + gw, i + (THRESH - d) / (c - d), j + 1);
+      const L = () => node(nV + oo, i, j + (THRESH - a) / (d - a));
+      const R = () => node(nV + oo + 1, i + 1, j + (THRESH - b) / (c - b));
+      switch (cs) {
+        case 1: case 14: link(L(), T()); break;
+        case 2: case 13: link(T(), R()); break;
+        case 3: case 12: link(L(), R()); break;
+        case 4: case 11: link(R(), B()); break;
+        case 6: case 9: link(T(), B()); break;
+        case 7: case 8: link(L(), B()); break;
+        case 5:
+          if ((a + b + c + d) / 4 >= THRESH) { link(T(), R()); link(B(), L()); }
+          else { link(L(), T()); link(R(), B()); }
+          break;
+        case 10:
+          if ((a + b + c + d) / 4 >= THRESH) { link(L(), T()); link(R(), B()); }
+          else { link(T(), R()); link(B(), L()); }
+          break;
+      }
+    }
+  }
+  const n = xs.length;
+  const visited = new Uint8Array(n);
+  const loops = [];
+  for (let s = 0; s < n; s++) {
+    if (visited[s]) continue;
+    const pts = [];
+    let prev = -1, cur = s;
+    for (;;) {
+      visited[cur] = 1;
+      pts.push(xs[cur] - 1.5, ys[cur] - 1.5);
+      let nx = na[cur];
+      if (prev !== -1 && nx === prev) nx = nb[cur];
+      if (nx < 0 || nx === s) break;
+      if (visited[nx]) break;
+      prev = cur; cur = nx;
+    }
+    if (pts.length >= 6) loops.push(pts);
+  }
+  return loops;
+}
+
+// RDP untuk poligon tertutup (iteratif)
+function simplifyClosed(pts, eps) {
+  const n = pts.length / 2;
+  if (n < 4 || eps <= 0) return pts;
+  let far = 1, best = -1;
+  for (let i = 1; i < n; i++) {
+    const dx = pts[2 * i] - pts[0], dy = pts[2 * i + 1] - pts[1];
+    const d = dx * dx + dy * dy;
+    if (d > best) { best = d; far = i; }
+  }
+  const keep = new Uint8Array(n);
+  keep[0] = 1; keep[far] = 1;
+  const stack = [0, far, far, n];
+  while (stack.length) {
+    const hi = stack.pop(), lo = stack.pop();
+    if (hi - lo < 2) continue;
+    const ax = pts[2 * (lo % n)], ay = pts[2 * (lo % n) + 1];
+    const bx = pts[2 * (hi % n)], by = pts[2 * (hi % n) + 1];
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let maxD = -1, idx = -1;
+    for (let i = lo + 1; i < hi; i++) {
+      const px = pts[2 * (i % n)], py = pts[2 * (i % n) + 1];
+      let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+      t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      const ex = px - (ax + t * dx), ey = py - (ay + t * dy);
+      const d = ex * ex + ey * ey;
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (maxD > eps * eps) {
+      keep[idx % n] = 1;
+      stack.push(lo, idx, idx, hi);
+    }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[2 * i], pts[2 * i + 1]);
+  return out;
+}
+
+function clipAxis(p, axis, val, keepGE) {
+  const n = p.length / 2;
+  const out = [];
+  if (!n) return out;
+  const inside = (v) => keepGE ? v >= val : v <= val;
+  let px = p[2 * (n - 1)], py = p[2 * (n - 1) + 1];
+  let pin = inside(axis === 0 ? px : py);
+  for (let i = 0; i < n; i++) {
+    const cx = p[2 * i], cy = p[2 * i + 1];
+    const cin = inside(axis === 0 ? cx : cy);
+    if (cin !== pin) {
+      if (axis === 0) { const t = (val - px) / (cx - px); out.push(val, py + t * (cy - py)); }
+      else { const t = (val - py) / (cy - py); out.push(px + t * (cx - px), val); }
+    }
+    if (cin) out.push(cx, cy);
+    px = cx; py = cy; pin = cin;
+  }
+  return out;
+}
+
+function clipToRect(pts, W, H) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < pts.length; i += 2) {
+    if (pts[i] < minX) minX = pts[i]; if (pts[i] > maxX) maxX = pts[i];
+    if (pts[i + 1] < minY) minY = pts[i + 1]; if (pts[i + 1] > maxY) maxY = pts[i + 1];
+  }
+  if (minX >= 0 && minY >= 0 && maxX <= W && maxY <= H) return pts;
+  if (maxX < 0 || maxY < 0 || minX > W || minY > H) return [];
+  let p = clipAxis(pts, 0, 0, true);
+  p = clipAxis(p, 0, W, false);
+  p = clipAxis(p, 1, 0, true);
+  p = clipAxis(p, 1, H, false);
+  return p;
+}
+
+function polyArea(p) {
+  const n = p.length / 2;
+  let a = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) a += p[2 * j] * p[2 * i + 1] - p[2 * i] * p[2 * j + 1];
+  return Math.abs(a) / 2;
+}
+
+function dedupe(p) {
+  const out = [];
+  for (let i = 0; i < p.length; i += 2) {
+    const l = out.length;
+    if (l && Math.abs(out[l - 2] - p[i]) < 1e-6 && Math.abs(out[l - 1] - p[i + 1]) < 1e-6) continue;
+    out.push(p[i], p[i + 1]);
+  }
+  while (out.length > 2 && Math.abs(out[0] - out[out.length - 2]) < 1e-6 && Math.abs(out[1] - out[out.length - 1]) < 1e-6) { out.pop(); out.pop(); }
+  return out;
+}
+
+function fieldToLoops(field, pxW, pxH, ppc) {
+  padField(field, pxW, pxH);
+  const raw = traceIso(field, pxW + 4, pxH + 4);
+  const eps = Math.max(0.1, 0.003 * ppc);   // ~0,03 mm
+  const result = [];
+  for (const loop of raw) {
+    let p = simplifyClosed(loop, eps);
+    p = clipToRect(p, pxW, pxH);
+    p = dedupe(p);
+    if (p.length < 6) continue;
+    if (polyArea(p) < 0.5) continue;
+    result.push(Float32Array.from(p));
+  }
+  return result;
+}
+
+/* ===== Silinder: satu tugas = satu segmen (termasuk tab lem) ===== */
+function projCyl(g, z, out) {
+  const k = 1 - z / G.Z;
+  if (k <= 0) return false;
+  const th = g / G.radius;
+  const f = G.radius / (k * G.scale);
+  out[0] = G.cx0 + f * Math.cos(th);
+  out[1] = G.cy0 - f * Math.sin(th);
+  return true;
+}
+
+function fillSeg(field, t) {
+  const { segStart, segLen, tabPx, lanjutkan, pxW, pxH } = t;
+  const gw = pxW + 4, ppc = G.ppc, H = G.panelH;
+  const pitch = G.circ / G.totalPx;                  // cm per px, tepat membungkus keliling
+  // jumlah subsampel horizontal tetap per tugas (jejak terbesar ada di baris paling atas)
+  const gMid = (segStart + segLen / 2) * pitch;
+  const fTop = footprint(projCyl, gMid, H - 0.5 / ppc);
+  const nx = subCount(fTop[0], 4);
+  const cosC = new Float64Array(pxW * nx), sinC = new Float64Array(pxW * nx);
+  for (let cx = 0; cx < pxW; cx++) {
+    for (let sx = 0; sx < nx; sx++) {
+      const th = ((segStart + cx + (sx + 0.5) / nx) * pitch) / G.radius;
+      cosC[cx * nx + sx] = Math.cos(th);
+      sinC[cx * nx + sx] = Math.sin(th);
+    }
+  }
+  const sc = 1 / G.scale, cx0 = G.cx0, cy0 = G.cy0;
+  const fArr = new Float64Array(8), validArr = new Uint8Array(8);
+  const lastCol = lanjutkan ? pxW : segLen;          // kolom tab dikosongkan jika pola tidak dilanjutkan
+  for (let q = 0; q < pxH; q++) {
+    const zc = H - (q + 0.5) / ppc;
+    const fv = footprint(projCyl, gMid, zc)[1];
+    const ny = subCount(fv, 8);
+    for (let sy = 0; sy < ny; sy++) {
+      const z = H - (q + (sy + 0.5) / ny) / ppc;
+      const k = 1 - z / G.Z;
+      validArr[sy] = k > 0 ? 1 : 0;
+      fArr[sy] = k > 0 ? G.radius * sc / k : 0;
+    }
+    const total = nx * ny;
+    const base = (q + 2) * gw + 2;
+    for (let cx = 0; cx < lastCol; cx++) {
+      let acc = 0;
+      for (let sx = 0; sx < nx; sx++) {
+        const co = cosC[cx * nx + sx], si = sinC[cx * nx + sx];
+        for (let sy = 0; sy < ny; sy++) {
+          if (!validArr[sy]) continue;
+          const f = fArr[sy];
+          acc += sampleBilinear(cx0 + f * co, cy0 - f * si);
+        }
+      }
+      field[base + cx] = (acc / total + 0.5) | 0;
+    }
+  }
+}
+
+function runTask(t) {
+  const { pxW, pxH } = t;
+  if ((pxW + 4) * (pxH + 4) > MAX_CELLS) throw new Error('Segmen ' + t.index + ' terlalu besar (' + pxW + '×' + pxH + ' px). Tambah jumlah segmen atau turunkan resolusi.');
+  const field = new Uint8Array((pxW + 4) * (pxH + 4));
+  fillSeg(field, t);
+  const solid = countSolid(field, pxW, pxH);
+  const loops = fieldToLoops(field, pxW, pxH, G.ppc);
+  return { item: { index: t.index, pxW, pxH, loops, solid }, transfer: loops.map(l => l.buffer) };
+}
+
+self.onmessage = function (e) {
+  const m = e.data;
+  try {
+    if (m.type === 'init') {
+      G = m.cfg; LUM = m.lum;
+      self.postMessage({ type: 'ready' });
+    } else if (m.type === 'task') {
+      const r = runTask(m.task);
+      self.postMessage({ type: 'result', id: m.id, item: r.item }, r.transfer);
+    }
+  } catch (err) {
+    self.postMessage({ type: 'error', message: String((err && err.message) || err) });
+  }
+};
+
+</script>
+
+<script>
+/* ============================================================
+   UTILITAS THREAD UTAMA (tanpa dependensi eksternal)
+   ============================================================ */
+const MAX_DIM = 4000;
+const MAX_CANVAS_PX = 120e6;
+
+function showToast(msg, warn = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (warn ? ' warn' : '');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.className = 'toast'; }, 3200);
+}
+
+function downloadBlobLink(blob, namaFile) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = namaFile;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function fmtNum(n, d = 2) {
+  return String(Math.round(n * Math.pow(10, d)) / Math.pow(10, d));
+}
+
+/* ---------- Gambar sumber → Uint8 gelap (0..255) ---------- */
+const workCanvas = document.createElement('canvas');
+const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+
+function buildSourceBuffers(img) {
+  let w = img.naturalWidth, h = img.naturalHeight;
+  if (Math.max(w, h) > MAX_DIM) {
+    const s = MAX_DIM / Math.max(w, h);
+    w = Math.max(1, Math.round(w * s)); h = Math.max(1, Math.round(h * s));
+  }
+  workCanvas.width = w; workCanvas.height = h;
+  workCtx.clearRect(0, 0, w, h);
+  workCtx.drawImage(img, 0, 0, w, h);
+  const imgData = workCtx.getImageData(0, 0, w, h);
+  const px = imgData.data;
+  const lum = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+    const alpha = px[i + 3] / 255;
+    const gray = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+    lum[p] = Math.round((1 - gray) * alpha * 255);
+  }
+  return { lum, w, h, imgData };
+}
+
+function tampilkanPratinjauBiner(w, h, lum, imgData) {
+  document.getElementById('previewCard').style.display = '';
+  const em = document.getElementById('emptyPreview'); if (em) em.style.display = 'none';
+  document.getElementById('previewMeta').textContent = `Mask Internal (${w}×${h}px)`;
+  const canvas = document.getElementById('viewCanvas');
+  canvas.width = w; canvas.height = h;
+  const d = imgData.data;
+  for (let i = 0; i < lum.length; i++) {
+    const v = lum[i] >= 128 ? 20 : 255;
+    d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+  }
+  canvas.getContext('2d').putImageData(imgData, 0, 0);
+}
+
+/* ---------- Loop kontur → path / canvas ---------- */
+function loopsToPathD(loops) {
+  const parts = [];
+  for (const l of loops) {
+    const s = ['M' + fmtNum(l[0]) + ',' + fmtNum(l[1])];
+    for (let i = 2; i < l.length; i += 2) s.push('L' + fmtNum(l[i]) + ',' + fmtNum(l[i + 1]));
+    parts.push(s.join('') + 'Z');
+  }
+  return parts.join(' ');
+}
+
+function traceLoops(ctx, loops, s) {
+  ctx.beginPath();
+  for (const l of loops) {
+    ctx.moveTo(l[0] * s, l[1] * s);
+    for (let i = 2; i < l.length; i += 2) ctx.lineTo(l[i] * s, l[i + 1] * s);
+    ctx.closePath();
+  }
+}
+
+function canvasUkuranAman(w, h) {
+  return w <= 32767 && h <= 32767 && w * h <= MAX_CANVAS_PX;
+}
+
+function renderItemKeKanvas(item, fillColor = '#14171c', maxW = 0) {
+  const s = maxW && item.pxW > maxW ? maxW / item.pxW : 1;
+  const cw = Math.max(1, Math.round(item.pxW * s)), ch = Math.max(1, Math.round(item.pxH * s));
+  const canvas = document.createElement('canvas');
+  canvas.width = cw; canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch);
+  ctx.fillStyle = fillColor;
+  traceLoops(ctx, item.loops, s);
+  ctx.fill('evenodd');
+  return canvas;
+}
+
+/* ---------- PNG dengan metadata DPI (chunk pHYs) ---------- */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function pngWithDpi(canvas, pxPerCm) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (!blob) { reject(new Error('Gagal membuat PNG (kanvas terlalu besar?)')); return; }
+      blob.arrayBuffer().then(ab => {
+        const buf = new Uint8Array(ab);
+        const pxPerMeter = Math.round(pxPerCm * 100);
+        const data = new Uint8Array(9);
+        const dv = new DataView(data.buffer);
+        dv.setUint32(0, pxPerMeter); dv.setUint32(4, pxPerMeter); data[8] = 1;
+        const typeBytes = new TextEncoder().encode('pHYs');
+        const body = new Uint8Array(13);
+        body.set(typeBytes, 0); body.set(data, 4);
+        const chunk = new Uint8Array(21);
+        const cdv = new DataView(chunk.buffer);
+        cdv.setUint32(0, 9);
+        chunk.set(typeBytes, 4); chunk.set(data, 8);
+        cdv.setUint32(17, crc32(body));
+        const insertPos = 33;   // 8 byte signature + 25 byte chunk IHDR
+        const out = new Uint8Array(buf.length + chunk.length);
+        out.set(buf.subarray(0, insertPos), 0);
+        out.set(chunk, insertPos);
+        out.set(buf.subarray(insertPos), insertPos + chunk.length);
+        resolve(new Uint8Array(out));
+      }).catch(reject);
+    }, 'image/png');
+  });
+}
+
+/* ---------- ZIP (store, tanpa kompresi) ---------- */
+function buildZip(files) {
+  const enc = new TextEncoder();
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const chunks = [], central = [];
+  let offset = 0, centralSize = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const data = f.data instanceof Uint8Array ? f.data : enc.encode(f.data);
+    const crc = crc32(data);
+    const lh = new Uint8Array(30 + name.length);
+    const lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true); lv.setUint16(10, dosTime, true); lv.setUint16(12, dosDate, true);
+    lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true);
+    lv.setUint16(26, name.length, true); lv.setUint16(28, 0, true);
+    lh.set(name, 30);
+    chunks.push(lh, data);
+    const ch = new Uint8Array(46 + name.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, offset, true);
+    ch.set(name, 46);
+    central.push(ch);
+    centralSize += ch.length;
+    offset += lh.length + data.length;
+  }
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+  return new Blob([...chunks, ...central, end], { type: 'application/zip' });
+}
+
+/* ---------- Pool Web Worker ---------- */
+function jalankanPool({ workerText, cfg, lum, tasks, onProgress }) {
+  return new Promise((resolve, reject) => {
+    const blobUrl = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' }));
+    const n = Math.max(1, Math.min(tasks.length, 4, navigator.hardwareConcurrency || 2));
+    const workers = [], results = new Array(tasks.length);
+    let next = 0, done = 0, selesai = false;
+    function bersih() { workers.forEach(w => w.terminate()); URL.revokeObjectURL(blobUrl); }
+    function gagal(msg) { if (selesai) return; selesai = true; bersih(); reject(new Error(msg)); }
+    function beri(w) {
+      if (selesai || next >= tasks.length) return;
+      const id = next++;
+      w.postMessage({ type: 'task', id, task: tasks[id] });
+    }
+    for (let i = 0; i < n; i++) {
+      let w;
+      try { w = new Worker(blobUrl); } catch (e) { gagal('Web Worker tidak bisa dibuat: ' + e.message); return; }
+      w.onmessage = ev => {
+        const m = ev.data;
+        if (m.type === 'ready') beri(w);
+        else if (m.type === 'result') {
+          results[m.id] = m.item; done++;
+          if (onProgress) onProgress(done, tasks.length);
+          if (done === tasks.length) { selesai = true; bersih(); resolve(results); }
+          else beri(w);
+        } else if (m.type === 'error') gagal(m.message);
+      };
+      w.onerror = ev => gagal((ev && ev.message) || 'Worker mengalami error');
+      workers.push(w);
+      w.postMessage({ type: 'init', cfg, lum });
+    }
+  });
+}
+
+/* ============================================================
+   PDF VEKTOR (penulis PDF minimal; satuan input = cm, titik asal kiri-atas)
+   ============================================================ */
+const PDF_K = 72 / 2.54;
+const WIN_ANSI = { '×': 215, '—': 151, '–': 150, '²': 178, '°': 176, '·': 183, '≈': 126 };
+
+function pdfStr(s) {
+  let o = '';
+  for (const ch of String(s)) {
+    let c = ch.charCodeAt(0);
+    if (c > 127) c = WIN_ANSI[ch] || 63;
+    if (c === 40 || c === 41 || c === 92) o += '\\' + String.fromCharCode(c);
+    else if (c < 32 || c > 126) o += '\\' + c.toString(8).padStart(3, '0');
+    else o += String.fromCharCode(c);
+  }
+  return o;
+}
+
+function pdfTextWidth(s, size) {
+  let w = 0;
+  for (const ch of String(s)) w += /[0-9]/.test(ch) ? 0.556 : (ch === '.' ? 0.278 : (ch === ' ' ? 0.278 : 0.56));
+  return w * size / PDF_K;   // cm
+}
+
+async function deflateBytes(u8) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const cs = new CompressionStream('deflate');
+    const w = cs.writable.getWriter();
+    w.write(u8); w.close();
+    return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  } catch (e) { return null; }
+}
+
+class PdfDoc {
+  constructor(pageWcm, pageHcm) {
+    this.PW = pageWcm; this.PH = pageHcm;
+    this.forms = []; this.pages = []; this.cur = null;
+  }
+  X(x) { return x * PDF_K; }
+  Y(y) { return (this.PH - y) * PDF_K; }
+  n(v) { return (Math.round(v * 100) / 100).toString(); }
+
+  // Pola vektor sekali saja → dipakai ulang tiap potongan (Form XObject).
+  // Skala x/y dihitung dari ukuran fisik (cm) agar ukuran cetak persis, terlepas dari pembulatan piksel.
+  addForm(loops, pxW, pxH, wCm, hCm) {
+    const kx = wCm * PDF_K / pxW, ky = hCm * PDF_K / pxH;
+    const hPt = hCm * PDF_K, wPt = wCm * PDF_K;
+    const out = ['0 g'];
+    for (const l of loops) {
+      out.push(this.n(l[0] * kx) + ' ' + this.n(hPt - l[1] * ky) + ' m');
+      for (let i = 2; i < l.length; i += 2) out.push(this.n(l[i] * kx) + ' ' + this.n(hPt - l[i + 1] * ky) + ' l');
+      out.push('h');
+    }
+    out.push('f*');
+    this.forms.push({ content: out.join('\n'), bbox: [0, 0, wPt, hPt] });
+    return this.forms.length - 1;
+  }
+  addPage() { this.cur = []; this.pages.push(this.cur); }
+  raw(s) { this.cur.push(s); }
+
+  placeForm(id, panelLeft, panelTop, hCm, clip) {
+    const cx = this.X(clip.x), cy = this.Y(clip.y + clip.h);
+    this.raw(`q ${this.n(cx)} ${this.n(cy)} ${this.n(clip.w * PDF_K)} ${this.n(clip.h * PDF_K)} re W n 1 0 0 1 ${this.n(this.X(panelLeft))} ${this.n(this.Y(panelTop + hCm))} cm /Fm${id} Do Q`);
+  }
+  rect(x, y, w, h, lw = 0.02, gray = 0.5) {
+    this.raw(`q ${gray} G ${this.n(lw * PDF_K)} w ${this.n(this.X(x))} ${this.n(this.Y(y + h))} ${this.n(w * PDF_K)} ${this.n(h * PDF_K)} re S Q`);
+  }
+  line(x1, y1, x2, y2, lw = 0.02, gray = 0.5, dash = null) {
+    const d = dash ? `[${dash.map(v => this.n(v * PDF_K)).join(' ')}] 0 d` : '[] 0 d';
+    this.raw(`q ${gray} G ${this.n(lw * PDF_K)} w ${d} ${this.n(this.X(x1))} ${this.n(this.Y(y1))} m ${this.n(this.X(x2))} ${this.n(this.Y(y2))} l S Q`);
+  }
+  text(str, x, y, size = 9, o = {}) {
+    const font = o.bold ? 'F2' : 'F1';
+    let w = 0;
+    if (o.align === 'center' || o.align === 'right') w = pdfTextWidth(str, size) * (o.align === 'center' ? 0.5 : 1);
+    let tx = this.X(x), ty = this.Y(y);
+    const m = o.rot === 90 ? [0, 1, -1, 0] : [1, 0, 0, 1];
+    if (o.rot === 90) ty -= w * PDF_K; else tx -= w * PDF_K;
+    this.raw(`BT /${font} ${size} Tf ${o.gray === undefined ? 0 : o.gray} g ${m.join(' ')} ${this.n(tx)} ${this.n(ty)} Tm (${pdfStr(str)}) Tj ET`);
+  }
+
+  async toBlob() {
+    const enc = new TextEncoder();
+    const chunks = []; const offsets = [];
+    let pos = 0;
+    const push = (b) => { const u = typeof b === 'string' ? enc.encode(b) : b; chunks.push(u); pos += u.length; };
+    const begin = (num) => { offsets[num] = pos; };
+    const nf = this.forms.length;
+    const resNum = 5, formBase = 6, pageBase = 6 + nf;
+    const totalObjs = 5 + nf + this.pages.length * 2;
+
+    push(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+    const stream = async (dictExtra, text) => {
+      const raw = enc.encode(text);
+      const z = await deflateBytes(raw);
+      const body = z || raw;
+      return { head: `${dictExtra}${z ? ' /Filter /FlateDecode' : ''} /Length ${body.length}`, body };
+    };
+    begin(1); push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    const kids = this.pages.map((_, i) => `${pageBase + i * 2} 0 R`).join(' ');
+    begin(2); push(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${this.pages.length} >>\nendobj\n`);
+    begin(3); push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
+    begin(4); push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
+    const xo = this.forms.map((_, i) => `/Fm${i} ${formBase + i} 0 R`).join(' ');
+    begin(resNum); push(`5 0 obj\n<< /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >>\nendobj\n`);
+    for (let i = 0; i < nf; i++) {
+      const f = this.forms[i];
+      const s = await stream(`/Type /XObject /Subtype /Form /BBox [${f.bbox.map(v => this.n(v)).join(' ')}]`, f.content);
+      begin(formBase + i); push(`${formBase + i} 0 obj\n<< ${s.head} >>\nstream\n`); push(s.body); push('\nendstream\nendobj\n');
+    }
+    const mb = `[0 0 ${this.n(this.PW * PDF_K)} ${this.n(this.PH * PDF_K)}]`;
+    for (let i = 0; i < this.pages.length; i++) {
+      const pn = pageBase + i * 2, cn = pn + 1;
+      begin(pn); push(`${pn} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox ${mb} /Resources ${resNum} 0 R /Contents ${cn} 0 R >>\nendobj\n`);
+      const s = await stream('', this.pages[i].join('\n'));
+      begin(cn); push(`${cn} 0 obj\n<< ${s.head} >>\nstream\n`); push(s.body); push('\nendstream\nendobj\n');
+    }
+    const xrefPos = pos;
+    let x = `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= totalObjs; i++) x += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    x += `trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+    push(x);
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+}
+
+/* ---------- Tata letak potongan A4 ---------- */
+const PDF_PAGE_W = 29.7, PDF_PAGE_H = 21.0, PDF_MARGIN = 1.0, PDF_GAP = 0.6;
+const LABEL_H_SINGLE = 0.5, LABEL_H_TILED = 1.0;
+
+// panels: [{ wCm, hCm, ... }] → potongan + halaman (halaman 0 = lembar petunjuk, diisi pemanggil)
+function tataLetakPotongan(panels) {
+  const usableW = PDF_PAGE_W - 2 * PDF_MARGIN, usableH = PDF_PAGE_H - 2 * PDF_MARGIN;
+  const tiles = [];
+  panels.forEach((p, pi) => {
+    const single = p.wCm <= usableW + 1e-6 && p.hCm <= usableH - LABEL_H_SINGLE + 1e-6;
+    const maxH = usableH - LABEL_H_TILED;
+    const nCols = single ? 1 : Math.max(1, Math.ceil(p.wCm / usableW - 1e-9));
+    const nRows = single ? 1 : Math.max(1, Math.ceil(p.hCm / maxH - 1e-9));
+    const tileW = p.wCm / nCols, tileH = p.hCm / nRows;
+    for (let r = 0; r < nRows; r++) for (let c = 0; c < nCols; c++) {
+      tiles.push({ pi, c, r, nCols, nRows, offX: c * tileW, offY: r * tileH, tileW, tileH,
+        labelH: single ? LABEL_H_SINGLE : LABEL_H_TILED });
+    }
+  });
+  const pages = [[]];
+  let cx = PDF_MARGIN, cy = PDF_MARGIN, rowH = 0;
+  for (const t of tiles) {
+    const slotW = t.tileW, slotH = t.tileH + t.labelH;
+    if (cx + slotW > PDF_PAGE_W - PDF_MARGIN + 1e-3) { cy += rowH + PDF_GAP; cx = PDF_MARGIN; rowH = 0; }
+    if (cy + slotH > PDF_PAGE_H - PDF_MARGIN + 1e-3) { pages.push([]); cx = PDF_MARGIN; cy = PDF_MARGIN; rowH = 0; }
+    t.x = cx; t.y = cy;
+    pages[pages.length - 1].push(t);
+    cx += slotW + PDF_GAP; rowH = Math.max(rowH, slotH);
+  }
+  return pages;
+}
+
+function fmtCm(v) { const s = (Math.round(v * 10) / 10).toFixed(1); return s.endsWith('.0') ? s.slice(0, -2) : s; }
+
+function gambarPenandaUkur(doc, t, imgX, imgY) {
+  const edge = 0.35;
+  const marks = (start, len) => {
+    const out = [[start, true], [start + len, true]];
+    for (let a = Math.ceil((start + edge) / 5) * 5; a < start + len - edge; a += 5) out.push([a, false]);
+    return out;
+  };
+  if (t.nCols > 1) {
+    for (const [a, isEdge] of marks(t.offX, t.tileW)) {
+      const px = imgX + (a - t.offX);
+      doc.line(px, imgY - 0.14, px, imgY, 0.02, 0.35);
+      doc.text(fmtCm(a), px, imgY - 0.2, 6, { align: 'center', gray: isEdge ? 0 : 0.35 });
+    }
+  }
+  if (t.nRows > 1) {
+    for (const [a, isEdge] of marks(t.offY, t.tileH)) {
+      const py = imgY + (a - t.offY);
+      doc.line(imgX - 0.14, py, imgX, py, 0.02, 0.35);
+      doc.text(fmtCm(a), imgX - 0.2, py, 6, { align: 'center', rot: 90, gray: isEdge ? 0 : 0.35 });
+    }
+  }
+}
+
+// panels[i]: { label, wCm, hCm, formId, tabXcm? }
+function gambarHalamanPotongan(doc, panels, pages, labelFn) {
+  const totalPages = pages.length + 1;
+  pages.forEach((tiles, pgi) => {
+    doc.addPage();
+    for (const t of tiles) {
+      const p = panels[t.pi];
+      const imgX = t.x, imgY = t.y + t.labelH;
+      doc.placeForm(p.formId, imgX - t.offX, imgY - t.offY, p.hCm, { x: imgX, y: imgY, w: t.tileW, h: t.tileH });
+      doc.rect(imgX, imgY, t.tileW, t.tileH, 0.02, 0.55);
+      doc.text(labelFn(p, t), t.x, t.y + 0.33, 8, { bold: true });
+      if (t.nCols > 1 || t.nRows > 1) gambarPenandaUkur(doc, t, imgX, imgY);
+      if (p.tabXcm && p.tabXcm > t.offX && p.tabXcm < t.offX + t.tileW) {
+        const lx = imgX + (p.tabXcm - t.offX);
+        doc.line(lx, imgY, lx, imgY + t.tileH, 0.03, 0.2, [0.25, 0.15]);
+      }
+    }
+    doc.text(`Hal ${pgi + 2}/${totalPages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 0.45, 7, { align: 'right', gray: 0.4 });
+  });
+}
+
+function gambarHalamanPetunjuk(doc, judul, instruksi, ringkasan, totalPages) {
+  doc.addPage();
+  doc.text(judul, PDF_MARGIN, PDF_MARGIN + 0.8, 15, { bold: true });
+  let y = PDF_MARGIN + 1.5;
+  instruksi.forEach(l => { doc.text(l, PDF_MARGIN, y, 9); y += 0.5; });
+  const kx = PDF_MARGIN, ky = y + 0.6;
+  doc.rect(kx, ky, 5, 5, 0.035, 0);
+  doc.line(kx, ky + 2.5, kx + 5, ky + 2.5, 0.015, 0.4);
+  doc.line(kx + 2.5, ky, kx + 2.5, ky + 5, 0.015, 0.4);
+  doc.text('Kotak kalibrasi: harus tepat 5 cm × 5 cm setelah dicetak', kx + 5.6, ky + 2.5, 9);
+  doc.text(ringkasan, kx, ky + 5.9, 9);
+  doc.text(`Hal 1/${totalPages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 0.45, 7, { align: 'right', gray: 0.4 });
+}
+
+/* ============================================================
+   APLIKASI SILINDER (pola digulung di luar pipa, dibagi segmen)
+   ============================================================ */
+const RASIO_RADIUS = 4;
+let loadedImage = null;
+let dataRenderGlobal = null;   // { segments:[{index,pxW,pxH,wCmDesain,wCmTotal,hCm,loops,solid}], nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm, ppc, Z }
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
+document.getElementById('btnChange').addEventListener('click', () => fileInput.click());
+document.getElementById('btnProses').addEventListener('click', jalankanRender);
+document.getElementById('btnPng').addEventListener('click', () => exportPaketZIP('png'));
+document.getElementById('btnSvg').addEventListener('click', () => exportPaketZIP('svg'));
+document.getElementById('btnPdf').addEventListener('click', exportPdfA4);
+
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault(); dropzone.classList.remove('drag');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+document.getElementById('renderRes').addEventListener('input', e => document.getElementById('resVal').textContent = e.target.value);
+
+// Sinkronkan diameter <-> keliling saat metode diganti, supaya tidak ada nilai basi
+document.getElementById('metodeUkur').addEventListener('change', e => {
+  const r = ambilRadiusCm();
+  const isDiameter = e.target.value === 'diameter';
+  document.getElementById('fieldDiameter').style.display = isDiameter ? '' : 'none';
+  document.getElementById('fieldKeliling').style.display = isDiameter ? 'none' : '';
+  if (!isNaN(r) && r > 0) {
+    if (isDiameter) document.getElementById('diameterCm').value = (r * 2).toFixed(2);
+    else document.getElementById('kelilingCm').value = (2 * Math.PI * r).toFixed(2);
+  }
+  perbaruiPratinjauTinggiPanel();
+});
+
+function loadFile(file) {
+  if (!file.type.startsWith('image/')) { showToast('File harus berupa gambar', true); return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImage = img;
+      document.getElementById('btnProses').disabled = false;
+      document.getElementById('thumbImg').src = e.target.result;
+      document.getElementById('fname').textContent = file.name;
+      document.getElementById('fmeta').textContent = `${img.naturalWidth}×${img.naturalHeight}px`;
+      document.getElementById('dropzone').style.display = 'none';
+      document.getElementById('fileCard').classList.add('show');
+      if (img.naturalWidth !== img.naturalHeight) showToast('Peringatan: gambar tidak 1:1, idealnya persegi', true);
+      else showToast('Gambar dimuat — atur dimensi lalu tekan Render');
+    };
+    img.onerror = () => showToast('Gagal membaca gambar', true);
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function ambilRadiusCm() {
+  const metode = document.getElementById('metodeUkur').value;
+  if (metode === 'diameter') {
+    const d = parseFloat(document.getElementById('diameterCm').value);
+    return isNaN(d) ? NaN : d / 2;
+  }
+  const k = parseFloat(document.getElementById('kelilingCm').value);
+  return isNaN(k) ? NaN : k / (2 * Math.PI);
+}
+
+function hitungTinggiPanelSilinder(Z, radiusCm) {
+  const R = RASIO_RADIUS * Z;
+  if (!(R > 0) || radiusCm >= R) return { tinggiMentah: 0, seragam: 0, R };
+  const tinggiMentah = Z * (1 - radiusCm / R);
+  return { tinggiMentah, seragam: Math.ceil(tinggiMentah), R };
+}
+
+function perbaruiPratinjauTinggiPanel() {
+  const Z = parseFloat(document.getElementById('dimZ').value);
+  const radiusCm = ambilRadiusCm();
+  const info = document.getElementById('tinggiPanelInfo');
+  if ([Z, radiusCm].some(v => isNaN(v)) || Z <= 0 || radiusCm <= 0) {
+    info.innerHTML = 'Isi semua dimensi dengan angka positif untuk melihat estimasi.';
+    return null;
+  }
+  const keliling = 2 * Math.PI * radiusCm, diameter = radiusCm * 2;
+  const hasil = hitungTinggiPanelSilinder(Z, radiusCm);
+  if (hasil.seragam <= 0) {
+    info.innerHTML = `<b style="color:var(--red)">Radius bayangan (R=${hasil.R.toFixed(1)}cm) lebih kecil dari radius pipa — bayangan tidak menjangkau dinding. Perbesar Z atau pakai pipa lebih kecil.</b>`;
+    return null;
+  }
+  info.innerHTML = `Diameter: <b>${diameter.toFixed(1)}cm</b> · Keliling: <b>${keliling.toFixed(1)}cm</b> · Radius bayangan maks (R = ${RASIO_RADIUS}×Z): <b>${hasil.R.toFixed(1)}cm</b>.<br/>Tinggi panel (otomatis, seragam di seluruh keliling): <b style="color:var(--accent)">${hasil.seragam} cm</b>.`;
+  return { ...hasil, radiusCm, keliling, diameter };
+}
+['dimZ', 'diameterCm', 'kelilingCm'].forEach(id => document.getElementById(id).addEventListener('input', perbaruiPratinjauTinggiPanel));
+perbaruiPratinjauTinggiPanel();
+
+async function jalankanRender() {
+  if (!loadedImage) return;
+  const Z = parseFloat(document.getElementById('dimZ').value);
+  const radiusCm = ambilRadiusCm();
+  const ppc = parseInt(document.getElementById('renderRes').value, 10);
+  const tabLemCm = Math.max(0, parseFloat(document.getElementById('tabLemCm').value) || 0);
+  const lanjutkan = document.getElementById('lanjutkanPola').checked;
+  let nSegmen = Math.max(1, Math.round(parseFloat(document.getElementById('jumlahSegmen').value) || 1));
+
+  if ([Z, radiusCm].some(v => isNaN(v)) || Z <= 0 || radiusCm <= 0) { showToast('Periksa kembali Z dan ukuran pipa', true); return; }
+  const hasilTinggi = perbaruiPratinjauTinggiPanel();
+  if (!hasilTinggi || hasilTinggi.seragam <= 0) { showToast('Tinggi panel tidak valid — periksa dimensi & ukuran pipa', true); return; }
+  const panelH = hasilTinggi.seragam;
+  const circ = 2 * Math.PI * radiusCm;
+  const totalPx = Math.round(circ * ppc);
+  const tabPx = Math.round(tabLemCm * ppc);
+  const maxSeg = Math.max(1, Math.floor(circ / 2));       // minimal ±2 cm per segmen
+  if (nSegmen > maxSeg) { nSegmen = maxSeg; document.getElementById('jumlahSegmen').value = nSegmen; showToast(`Jumlah segmen dibatasi ${maxSeg} (min. 2 cm per segmen)`, true); }
+
+  const btn = document.getElementById('btnProses');
+  btn.disabled = true; btn.textContent = '⏳ Menyiapkan...';
+  ['btnPng', 'btnSvg', 'btnPdf'].forEach(id => document.getElementById(id).disabled = true);
+
+  try {
+    const src = buildSourceBuffers(loadedImage);
+    tampilkanPratinjauBiner(src.w, src.h, src.lum, src.imgData);
+
+    const R = RASIO_RADIUS * Z;
+    const cfg = { w: src.w, h: src.h, Z, radius: radiusCm, panelH, ppc, scale: (2 * R) / src.w, cx0: (src.w - 1) / 2, cy0: (src.h - 1) / 2, circ, totalPx };
+    const pxH = Math.round(panelH * ppc);
+    const batas = [];
+    for (let i = 0; i <= nSegmen; i++) batas.push(Math.round(i * totalPx / nSegmen));
+    const tasks = [];
+    for (let i = 0; i < nSegmen; i++) {
+      const segLen = batas[i + 1] - batas[i];
+      tasks.push({ index: i + 1, segStart: batas[i], segLen, tabPx, lanjutkan, pxW: segLen + tabPx, pxH });
+    }
+
+    const hasil = await jalankanPool({
+      workerText: document.getElementById('worker-script').textContent, cfg, lum: src.lum, tasks,
+      onProgress: (d, n) => { btn.textContent = `⏳ Memproses ${d}/${n} segmen...`; }
+    });
+
+    let totalSolid = 0;
+    const segments = hasil.map(it => {
+      totalSolid += it.solid;
+      return { index: it.index, pxW: it.pxW, pxH: it.pxH, wCmDesain: (it.pxW - tabPx) / ppc, wCmTotal: it.pxW / ppc, hCm: panelH, loops: it.loops };
+    });
+    dataRenderGlobal = { segments, nSegmen, radiusCm, circumferenceCm: circ, hCm: panelH, tabLemCm: tabPx / ppc, ppc, Z };
+
+    document.getElementById('emptyPreview').style.display = 'none';
+    let html = '';
+    segments.forEach(s => {
+      html += `<div class="stage-card"><div class="stage-head"><div class="stage-name">SEGMEN ${s.index}/${nSegmen}</div><div class="stage-meta">${s.wCmTotal.toFixed(1)} × ${s.hCm.toFixed(1)} cm</div></div><div class="canvas-stage" id="pv-${s.index}"></div></div>`;
+    });
+    document.getElementById('polaPreviewArea').innerHTML = html;
+    segments.forEach(s => document.getElementById('pv-' + s.index).appendChild(renderItemKeKanvas(s, '#14171c', 1400)));
+
+    const infoTab = tabPx > 0 ? `Tab lem tiap sambungan: ${(tabPx / ppc).toFixed(1)}cm.<br/>` : '';
+    const infoSegmen = nSegmen > 1 ? `Dipecah jadi <b>${nSegmen} segmen</b>.<br/>` : '';
+    document.getElementById('metaInfo').innerHTML = `Render selesai pada <b>${ppc} px/cm</b> (kontur subpiksel).<br/>Diameter: <b>${(radiusCm * 2).toFixed(1)}cm</b> — Keliling: <b>${circ.toFixed(1)}cm</b> — Tinggi panel: <b>${panelH}cm</b>.<br/>${infoSegmen}${infoTab}Total area pejal: <b>~${(totalSolid / (ppc * ppc)).toFixed(2)} cm²</b>`;
+    ['btnPng', 'btnSvg', 'btnPdf'].forEach(id => document.getElementById(id).disabled = false);
+    showToast('Pola silinder berhasil diproses!');
+  } catch (err) {
+    console.error(err);
+    showToast('Render gagal: ' + err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚙ Deteksi & Render Pola Silinder';
+  }
+}
+
+function generateSvgString(item) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${item.pxW} ${item.pxH}" width="${item.wCmTotal.toFixed(3)}cm" height="${item.hCm.toFixed(3)}cm" preserveAspectRatio="none">
+  <path d="${loopsToPathD(item.loops)}" fill="#14171c" stroke="none" fill-rule="evenodd"/>
+</svg>`;
+}
+
+async function exportPaketZIP(tipe) {
+  if (!dataRenderGlobal) return;
+  const { segments, nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm, ppc } = dataRenderGlobal;
+  showToast(`Mempersiapkan ${tipe.toUpperCase()}...`);
+  const uniqueId = `shadow-art-silinder-${Date.now()}`;
+  const files = [];
+  try {
+    if (tipe === 'png') {
+      for (const s of segments) {
+        if (!canvasUkuranAman(s.pxW, s.pxH)) { showToast(`Segmen ${s.index} terlalu besar untuk PNG — tambah segmen, pakai SVG/PDF, atau turunkan resolusi`, true); continue; }
+        files.push({ name: `${uniqueId}/segmen-${s.index}.png`, data: await pngWithDpi(renderItemKeKanvas(s, '#14171c'), s.pxW / s.wCmTotal) });
+      }
+    } else {
+      for (const s of segments) files.push({ name: `${uniqueId}/segmen-${s.index}.svg`, data: generateSvgString(s) });
+    }
+    files.push({
+      name: `${uniqueId}/info.txt`,
+      data: `Shadow Art Silinder\nJumlah segmen: ${nSegmen}\nDiameter pipa: ${(radiusCm * 2).toFixed(2)} cm\nKeliling: ${circumferenceCm.toFixed(2)} cm\nTab lem tiap sambungan: ${tabLemCm.toFixed(2)} cm\nTinggi panel: ${hCm} cm\nResolusi: ${ppc} px/cm\nOrientasi: pola menghadap KE LUAR pipa, tepi bawah pola = dasar pipa (lantai).\n`
+    });
+    downloadBlobLink(buildZip(files), `${uniqueId}-${tipe}.zip`);
+    showToast(`${tipe.toUpperCase()} (ZIP) berhasil diunduh!`);
+  } catch (err) {
+    console.error(err);
+    showToast('Gagal membuat ' + tipe.toUpperCase() + ': ' + err.message, true);
+  }
+}
+
+async function exportPdfA4() {
+  if (!dataRenderGlobal) return;
+  showToast('Menyusun PDF A4 vektor...');
+  try {
+    const { segments, nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm } = dataRenderGlobal;
+    const doc = new PdfDoc(PDF_PAGE_W, PDF_PAGE_H);
+    const panels = segments.map(s => ({
+      label: `SEGMEN ${s.index}/${nSegmen}`, wCm: s.wCmTotal, hCm: s.hCm,
+      tabXcm: tabLemCm > 0 ? s.wCmDesain : 0,
+      formId: doc.addForm(s.loops, s.pxW, s.pxH, s.wCmTotal, s.hCm)
+    }));
+    const pages = tataLetakPotongan(panels);
+    const instruksi = [
+      '1. Cetak dengan Skala "100%" / "Ukuran Sebenarnya", orientasi Landscape.',
+      '2. JANGAN pilih "Fit to Page" — itu mengubah ukuran cetak.',
+      '3. Ukur kotak kalibrasi 5×5 cm di bawah dengan penggaris sebelum digulung ke pipa.',
+      '4. Panel besar dipecah jadi potongan; sambungkan dengan mencocokkan angka penanda ukur (cm) di tepi potongan.',
+      `5. Pola dibagi ${nSegmen} segmen. Rekatkan tab lem (${tabLemCm.toFixed(1)} cm, di kanan garis putus-putus) menimpa awal segmen berikutnya,`,
+      '   berurutan mengelilingi pipa. Garis putus-putus = batas desain / tab lem.',
+      '6. ORIENTASI: gulung dengan pola menghadap KE LUAR pipa; tepi bawah pola = dasar pipa (lantai). Pola terbaca kiri ke kanan.',
+      '7. SANGAT DISARANKAN: ukur ulang keliling pipa dengan tali/pita sebelum memotong — diameter nominal PVC sering berbeda.'
+    ];
+    gambarHalamanPetunjuk(doc, 'PANDUAN CETAK A4 LANDSCAPE — POLA SILINDER (SKALA 1:1)', instruksi,
+      `Diameter pipa: ${(radiusCm * 2).toFixed(2)}cm  |  Keliling: ${circumferenceCm.toFixed(2)}cm  |  Segmen: ${nSegmen}  |  Tinggi panel: ${hCm}cm`, pages.length + 1);
+    gambarHalamanPotongan(doc, panels, pages, (p, t) => (t.nCols > 1 || t.nRows > 1)
+      ? `${p.label} [k${t.c + 1}/${t.nCols} b${t.r + 1}/${t.nRows}] ${t.tileW.toFixed(1)}×${t.tileH.toFixed(1)}cm`
+      : `${p.label}  ${p.wCm.toFixed(1)}×${p.hCm.toFixed(1)}cm`);
+    downloadBlobLink(await doc.toBlob(), `shadow-art-silinder-${Date.now()}-a4.pdf`);
+    showToast('PDF A4 vektor berhasil diunduh!');
+  } catch (err) {
+    console.error(err);
+    showToast('Gagal membuat PDF: ' + err.message, true);
+  }
+}
+
+</script>
+</body>
+</html>
