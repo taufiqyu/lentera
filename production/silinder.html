@@ -52,10 +52,6 @@
   .head h1{ margin:0; font-size:26px; font-weight:700; letter-spacing:-.01em; color:var(--ink); }
   .head .sub{ color:var(--ink-dim); font-size:13.5px; margin-top:6px; max-width:680px; line-height:1.55; }
 
-  /* ---------- Layout ----------
-     PENTING: kolom kedua (preview) diberi min-width:0. Tanpa ini, track grid "1fr" akan
-     melebar mengikuti konten terlebar di dalamnya (pola silinder yang panjang memanjang),
-     sehingga SELURUH HALAMAN ikut melebar ke samping alih-alih men-scroll di dalam kartu. */
   .layout{ display:grid; grid-template-columns:380px 1fr; gap:20px; align-items:start; }
   .layout .preview-col{ min-width:0; }
   @media (max-width: 960px){ .layout{ grid-template-columns:1fr; } }
@@ -147,9 +143,9 @@
 
   .toggle-row{
     display:flex; align-items:center; gap:8px; margin-top:12px;
-    font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--ink-dim); cursor:pointer;
+    font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--ink-dim); cursor:pointer; user-select:none;
   }
-  .toggle-row input{ accent-color:var(--accent); width:14px; height:14px; cursor:pointer; }
+  .toggle-row input{ accent-color:var(--accent); width:15px; height:15px; cursor:pointer; margin:0; }
 
   .btn-render{
     width:100%; background:var(--accent); color:var(--accent-ink); border:none; border-radius:6px;
@@ -190,8 +186,6 @@
   }
   .stage-name{ font-family:'IBM Plex Mono', monospace; font-size:11.5px; letter-spacing:.1em; font-weight:600; color:var(--ink); }
   .stage-meta{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-faint); }
-  /* overflow-x:auto DI SINI adalah mekanisme scroll aslinya — bekerja dengan benar HANYA jika
-     leluhurnya (.preview-col) tidak ikut melebar akibat grid blowout (lihat catatan di .layout). */
   .canvas-stage{
     background:var(--canvas);
     background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
@@ -243,7 +237,7 @@
               <div class="fname" id="fname"></div>
               <div class="fmeta" id="fmeta"></div>
             </div>
-            <button class="btn-change" onclick="document.getElementById('fileInput').click()">Ganti</button>
+            <button type="button" class="btn-change" id="btnChange">Ganti</button>
           </div>
         </div>
 
@@ -273,14 +267,10 @@
           <label>Keliling Pipa <span class="unit">cm</span></label>
           <input type="number" id="kelilingCm" value="62.8" step="0.1" min="0.1" />
         </div>
+        <div class="meta-line" id="tinggiPanelInfo" style="margin-top:8px;"></div>
         <div class="field" style="margin-top:12px;">
-          <label>Rasio Radius Bayangan Maks <span class="unit">× Tinggi Lampu</span></label>
-          <input type="number" id="rasioRadius" value="4" step="0.1" min="0.5" />
-        </div>
-        <div class="meta-line" id="tinggiPanelInfo" style="margin-top:6px;"></div>
-        <div class="field" style="margin-top:12px;">
-            <label>Resolusi Render <span class="unit">px/cm</span> <span class="range-val" id="resVal">100</span></label>
-            <input type="range" id="renderRes" min="10" max="100" step="5" value="100" />
+          <label>Resolusi Render <span class="unit">px/cm</span> <span class="range-val" id="resVal">100</span></label>
+          <input type="range" id="renderRes" min="20" max="100" step="5" value="100" />
         </div>
 
         <div class="section-divider"></div>
@@ -297,20 +287,20 @@
         <label class="toggle-row"><input type="checkbox" id="lanjutkanPola" checked /> Lanjutkan pola di area tab (jahitan tak terlihat)</label>
         <div class="meta-line" style="margin-top:6px;">Jumlah Segmen = 1 → satu lembar pola menerus penuh keliling. Jika &gt;1, keliling dibagi rata jadi beberapa potongan yang disambung berurutan; tiap sambungan diberi tab lem yang sama. Ukur keliling pipa asli dengan pita/tali — diameter di kemasan PVC seringkali tidak presisi.</div>
 
-        <button class="btn-render" id="btnProses" onclick="jalankanRenderWorker()" disabled>⚙ Deteksi &amp; Render Pola Silinder</button>
+        <button type="button" class="btn-render" id="btnProses" disabled>⚙ Deteksi &amp; Render Pola Silinder</button>
 
         <div class="meta-line" id="metaInfo" style="text-align: center; margin-top: 14px;"></div>
 
         <div class="export-bar">
-          <button class="btn-export" id="btnPng" onclick="exportPaketZIP('png')" disabled>
+          <button type="button" class="btn-export" id="btnPng" disabled>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             Unduh PNG (ZIP)
           </button>
-          <button class="btn-export" id="btnSvg" onclick="exportPaketZIP('svg')" disabled>
+          <button type="button" class="btn-export" id="btnSvg" disabled>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             Unduh SVG (ZIP)
           </button>
-          <button class="btn-export full highlight" id="btnPdf" onclick="exportPdfA4()" disabled>
+          <button type="button" class="btn-export full highlight" id="btnPdf" disabled>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6"/><path d="M9 15h1M9 12h6M9 18h6"/></svg>
             Unduh PDF A4 Landscape (Skala 1:1)
           </button>
@@ -339,12 +329,9 @@
 
   <div class="toast" id="toast"></div>
 
-<!-- WORKER: kontur + vektorisasi + proyeksi silinder + segmentasi -->
 <script id="worker-script" type="text/plain">
-  // ---------- PROYEKSI SILINDER ----------
-  // Lampu titik di pusat pada ketinggian Z dari lantai. Titik di dinding silinder pada sudut theta
-  // dan tinggi zFrame diproyeksikan lurus dari lampu ke lantai (z=0):
-  //   k = 1 - zFrame/Z ;  tX = (R*cos(theta))/k ;  tY = (R*sin(theta))/k
+  const RASIO_RADIUS = 4;
+
   function proyeksiSilinder(R, Z, theta, zFrame) {
     const k = 1 - (zFrame / Z);
     if (k <= 0) return null;
@@ -353,7 +340,18 @@
     return { tX, tY };
   }
 
-  // ---------- ENGINE KONTUR (dipanggil dengan epsilon=0, smoothing=0 — mode mentah/polos) ----------
+  function sampleBilinear(lum, w, h, fx, fy) {
+    if (fx < 0 || fx > w - 1 || fy < 0 || fy > h - 1) return 0;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+    const dx = fx - x0, dy = fy - y0;
+    const v00 = lum[y0 * w + x0];
+    const v10 = lum[y0 * w + x1];
+    const v01 = lum[y1 * w + x0];
+    const v11 = lum[y1 * w + x1];
+    return (v00 * (1 - dx) + v10 * dx) * (1 - dy) + (v01 * (1 - dx) + v11 * dx) * dy;
+  }
+
   function traceContours(bin, w, h) {
     function px(x, y) { if (x < 0 || x >= w || y < 0 || y >= h) return 0; return bin[y * w + x]; }
     const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -437,17 +435,58 @@
     return [pts[0], pts[pts.length - 1]];
   }
 
-  function rdpClosed(points, eps) {
-    if (points.length < 6 || eps <= 0) return points;
-    const mid = Math.floor(points.length / 2);
-    const chainA = points.slice(0, mid + 1);
-    const chainB = points.slice(mid).concat([points[0]]);
-    const simpA = rdpOpen(chainA, eps);
-    const simpB = rdpOpen(chainB, eps);
-    return simpA.slice(0, -1).concat(simpB.slice(0, -1));
+  function isBoundaryPoint(p, w, h) {
+    return p[0] <= 0 || p[0] >= w || p[1] <= 0 || p[1] >= h;
   }
 
-  function ringToSmoothPath(points, smoothing) {
+  function simplifyContourPreserveBorders(points, w, h, eps) {
+    const n = points.length;
+    if (n < 4 || eps <= 0) return points;
+
+    const anchorIndices = [];
+    for (let i = 0; i < n; i++) {
+      const prev = points[(i - 1 + n) % n];
+      const curr = points[i];
+      const next = points[(i + 1) % n];
+      const currB = isBoundaryPoint(curr, w, h);
+      const prevB = isBoundaryPoint(prev, w, h);
+      const nextB = isBoundaryPoint(next, w, h);
+
+      if (currB && (!prevB || !nextB || ((prev[0] !== next[0]) && (prev[1] !== next[1])))) {
+        anchorIndices.push(i);
+      }
+    }
+
+    if (anchorIndices.length < 2) {
+      const mid = Math.floor(n / 2);
+      const chainA = points.slice(0, mid + 1);
+      const chainB = points.slice(mid).concat([points[0]]);
+      const simpA = rdpOpen(chainA, eps);
+      const simpB = rdpOpen(chainB, eps);
+      return simpA.slice(0, -1).concat(simpB.slice(0, -1));
+    }
+
+    const result = [];
+    const k = anchorIndices.length;
+    for (let a = 0; a < k; a++) {
+      const startIdx = anchorIndices[a];
+      const endIdx = anchorIndices[(a + 1) % k];
+      const seg = [];
+      let idx = startIdx;
+      while (true) {
+        seg.push(points[idx]);
+        if (idx === endIdx) break;
+        idx = (idx + 1) % n;
+      }
+      const simpSeg = rdpOpen(seg, eps);
+      for (let j = 0; j < simpSeg.length - 1; j++) {
+        result.push(simpSeg[j]);
+      }
+    }
+    return result;
+  }
+
+  function ringToSmoothPath(points, w, h, smoothing) {
     const n = points.length;
     if (n < 3) return '';
     if (smoothing <= 0.01) {
@@ -455,33 +494,78 @@
       for (let i = 1; i < n; i++) d += `L${points[i][0]},${points[i][1]} `;
       return d + 'Z';
     }
+
     function pt(i) { return points[((i % n) + n) % n]; }
+
+    const isCorner = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const pPrev = pt(i - 1), pCurr = pt(i), pNext = pt(i + 1);
+      if (isBoundaryPoint(pCurr, w, h)) {
+        isCorner[i] = 1;
+        continue;
+      }
+      const v1x = pCurr[0] - pPrev[0], v1y = pCurr[1] - pPrev[1];
+      const v2x = pNext[0] - pCurr[0], v2y = pNext[1] - pCurr[1];
+      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      if (l1 > 0 && l2 > 0) {
+        const cosA = (v1x * v2x + v1y * v2y) / (l1 * l2);
+        if (cosA < 0.5) isCorner[i] = 1;
+      }
+    }
+
     let d = `M${pt(0)[0]},${pt(0)[1]} `;
     for (let i = 0; i < n; i++) {
-      const p0 = pt(i - 1), p1 = pt(i), p2 = pt(i + 1), p3 = pt(i + 2);
-      const c1x = p1[0] + (p2[0]-p0[0]) * smoothing / 6;
-      const c1y = p1[1] + (p2[1]-p0[1]) * smoothing / 6;
-      const c2x = p2[0] - (p3[0]-p1[0]) * smoothing / 6;
-      const c2y = p2[1] - (p3[1]-p1[1]) * smoothing / 6;
+      const i1 = i % n;
+      const i2 = (i + 1) % n;
+      const p1 = pt(i1);
+      const p2 = pt(i2);
+
+      if (isBoundaryPoint(p1, w, h) && isBoundaryPoint(p2, w, h)) {
+        d += `L${p2[0]},${p2[1]} `;
+        continue;
+      }
+
+      if (isCorner[i1] && isCorner[i2]) {
+        d += `L${p2[0]},${p2[1]} `;
+        continue;
+      }
+
+      const p0 = isCorner[i1] ? p1 : pt(i - 1);
+      const p3 = isCorner[i2] ? p2 : pt(i + 2);
+
+      let c1x = p1[0] + (p2[0] - p0[0]) * smoothing / 6;
+      let c1y = p1[1] + (p2[1] - p0[1]) * smoothing / 6;
+      let c2x = p2[0] - (p3[0] - p1[0]) * smoothing / 6;
+      let c2y = p2[1] - (p3[1] - p1[1]) * smoothing / 6;
+
+      c1x = Math.max(0, Math.min(w, c1x));
+      c1y = Math.max(0, Math.min(h, c1y));
+      c2x = Math.max(0, Math.min(w, c2x));
+      c2y = Math.max(0, Math.min(h, c2y));
+
       d += `C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${p2[0]},${p2[1]} `;
     }
     return d + 'Z';
   }
 
-  function gridToVectorPath(bin, w, h, epsilon, smoothing) {
+  function gridToVectorPath(bin, w, h, pxPerCm) {
     const contours = traceContours(bin, w, h);
+    const epsilon = Math.max(0.45, Math.min(1.1, pxPerCm / 90));
+    const smoothing = 0.75;
     let d = '';
     contours.forEach(c => {
-      const simplified = rdpClosed(c, epsilon);
-      d += ringToSmoothPath(simplified, smoothing) + ' ';
+      if (c.length < 4) return;
+      const simplified = simplifyContourPreserveBorders(c, w, h, epsilon);
+      d += ringToSmoothPath(simplified, w, h, smoothing) + ' ';
     });
     return d.trim();
   }
 
   self.onmessage = function(e) {
-    const { bin, w, h, Z, radiusCm, panelHeightFinal, pxPerCm, tabLemCm, lanjutkanPola, jumlahSegmen } = e.data;
-    const scale = 80 / w;
-    const cx0 = w / 2, cy0 = h / 2;
+    const { lum, w, h, Z, radiusCm, panelHeightFinal, pxPerCm, tabLemCm, lanjutkanPola, jumlahSegmen } = e.data;
+    const R = RASIO_RADIUS * Z;
+    const scale = (2 * R) / w;
+    const cx0 = (w - 1) / 2, cy0 = (h - 1) / 2;
     const panelHeightCm = panelHeightFinal;
     const pxH = Math.round(panelHeightCm * pxPerCm);
 
@@ -490,27 +574,29 @@
     const tabLemPx = Math.round((tabLemCm || 0) * pxPerCm);
     const nSegmen = Math.max(1, Math.round(jumlahSegmen || 1));
 
-    // Render SATU buffer penuh menerus (satu putaran lengkap), lalu dipecah jadi N segmen.
-    // Ini menjamin sambungan antar segmen tetap presisi/kontinu karena semua berasal dari
-    // ray-casting yang sama, bukan dihitung ulang per segmen secara independen.
+    const subOffsets = [0.25, 0.75];
     const fullBuffer = new Uint8Array(pxWDesainTotal * pxH);
+
     for (let py = 0; py < pxH; py++) {
-      const zFisik = panelHeightCm - (py / pxPerCm);
       for (let pxCoord = 0; pxCoord < pxWDesainTotal; pxCoord++) {
-        const gFisik = pxCoord / pxPerCm;
-        const theta = gFisik / radiusCm;
-        const inv = proyeksiSilinder(radiusCm, Z, theta, zFisik);
-        if (inv) {
-          const sx = Math.round((inv.tX / scale) + cx0);
-          const sy = Math.round(cy0 - (inv.tY / scale));
-          if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
-            if (bin[sy * w + sx] === 1) fullBuffer[py * pxWDesainTotal + pxCoord] = 1;
+        let acc = 0;
+        for (let syi = 0; syi < 2; syi++) {
+          const zFisik = panelHeightCm - ((py + subOffsets[syi]) / pxPerCm);
+          for (let sxi = 0; sxi < 2; sxi++) {
+            const gFisik = (pxCoord + subOffsets[sxi]) / pxPerCm;
+            const theta = gFisik / radiusCm;
+            const inv = proyeksiSilinder(radiusCm, Z, theta, zFisik);
+            if (inv) {
+              const fx = (inv.tX / scale) + cx0;
+              const fy = cy0 - (inv.tY / scale);
+              acc += sampleBilinear(lum, w, h, fx, fy);
+            }
           }
         }
+        if ((acc * 0.25) >= 0.5) fullBuffer[py * pxWDesainTotal + pxCoord] = 1;
       }
     }
 
-    // Batas kolom tiap segmen (dibagi serata mungkin dari total lebar desain)
     const batas = [];
     for (let i = 0; i <= nSegmen; i++) batas.push(Math.round(i * pxWDesainTotal / nSegmen));
 
@@ -529,8 +615,6 @@
           bufferSeg[ry * totalLen + cx] = v;
           if (v === 1) totalSolidPixels++;
         }
-        // Tab lem: sambungan ke segmen BERIKUTNYA (wrap ke segmen 0 setelah segmen terakhir).
-        // "Lanjutkan pola" mengambil pixel asli dari segmen berikutnya agar jahitan menyatu mulus.
         if (tabLemPx > 0) {
           for (let t = 0; t < tabLemPx; t++) {
             let v = 0;
@@ -544,7 +628,7 @@
         }
       }
 
-      const pathD = gridToVectorPath(bufferSeg, totalLen, pxH, 0, 0);
+      const pathD = gridToVectorPath(bufferSeg, totalLen, pxH, pxPerCm);
       segments.push({
         index: i + 1, pxW: totalLen, pxH,
         wCmDesain: segLen / pxPerCm, wCmTotal: totalLen / pxPerCm,
@@ -560,11 +644,28 @@
 </script>
 
 <script>
+  const RASIO_RADIUS = 4;
   let loadedImage = null;
-  let workCanvas = document.createElement('canvas');
-  let workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+  const workCanvas = document.createElement('canvas');
+  const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
   const MAX_DIM = 4000;
-  let dataRenderGlobal = null; // { segments:[...], totalSolidPixels, nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm }
+  let dataRenderGlobal = null;
+  let activeWorker = null;
+  let workerBlobUrl = null;
+
+  function getWorker() {
+    if (!activeWorker) {
+      const blobWorker = new Blob([document.getElementById('worker-script').textContent], { type: 'text/javascript' });
+      workerBlobUrl = URL.createObjectURL(blobWorker);
+      activeWorker = new Worker(workerBlobUrl);
+    }
+    return activeWorker;
+  }
+
+  window.addEventListener('beforeunload', () => {
+    if (activeWorker) activeWorker.terminate();
+    if (workerBlobUrl) URL.revokeObjectURL(workerBlobUrl);
+  });
 
   function showToast(msg, warn=false){
     const t = document.getElementById('toast');
@@ -577,6 +678,12 @@
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
   fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+  document.getElementById('btnChange').addEventListener('click', () => fileInput.click());
+  document.getElementById('btnProses').addEventListener('click', jalankanRenderWorker);
+  document.getElementById('btnPng').addEventListener('click', () => exportPaketZIP('png'));
+  document.getElementById('btnSvg').addEventListener('click', () => exportPaketZIP('svg'));
+  document.getElementById('btnPdf').addEventListener('click', exportPdfA4);
+
   dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
   dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
   dropzone.addEventListener('drop', e => {
@@ -605,7 +712,11 @@
         document.getElementById('fmeta').textContent = `${img.naturalWidth}×${img.naturalHeight}px`;
         document.getElementById('dropzone').style.display = 'none';
         document.getElementById('fileCard').classList.add('show');
-        showToast('Gambar dimuat — atur dimensi lalu tekan Render');
+        if (img.naturalWidth !== img.naturalHeight) {
+          showToast('Peringatan: gambar tidak 1:1, gambar idealnya persegi', true);
+        } else {
+          showToast('Gambar dimuat — atur dimensi lalu tekan Render');
+        }
       };
       img.onerror = () => showToast('Gagal membaca gambar', true);
       img.src = e.target.result;
@@ -613,7 +724,7 @@
     reader.readAsDataURL(file);
   }
 
-  function buildBinary() {
+  function buildSourceBuffers() {
     let w = loadedImage.naturalWidth, h = loadedImage.naturalHeight;
     if (Math.max(w, h) > MAX_DIM) {
       const s = MAX_DIM / Math.max(w, h);
@@ -624,17 +735,19 @@
 
     const imgData = workCtx.getImageData(0, 0, w, h);
     const px = imgData.data;
-    const threshold = 128; // dikunci — asumsi B&W solid dari user
 
+    const lum = new Float32Array(w * h);
     const bin = new Uint8Array(w * h);
     for (let i = 0, p = 0; i < px.length; i += 4, p++) {
-      const lum = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2];
-      bin[p] = (lum < threshold) ? 1 : 0;
+      const alpha = px[i + 3] / 255;
+      const gray = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+      const darkness = (1 - gray) * alpha;
+      lum[p] = darkness;
+      bin[p] = darkness >= 0.5 ? 1 : 0;
     }
-    return { bin, w, h, imgData };
+    return { lum, bin, w, h, imgData };
   }
 
-  // ---------- RADIUS PIPA DARI INPUT (DIAMETER ATAU KELILING) ----------
   function ambilRadiusCm() {
     const metode = document.getElementById('metodeUkur').value;
     if (metode === 'diameter') {
@@ -646,9 +759,8 @@
     }
   }
 
-  // ---------- TINGGI PANEL OTOMATIS (SERAGAM SECARA ALAMI DI SELURUH KELILING) ----------
-  function hitungTinggiPanelSilinder(Z, radiusCm, rasio) {
-    const R = rasio * Z;
+  function hitungTinggiPanelSilinder(Z, radiusCm) {
+    const R = RASIO_RADIUS * Z;
     if (!(R > 0) || radiusCm >= R) return { tinggiMentah: 0, seragam: 0, R };
     const k = radiusCm / R;
     const tinggiMentah = Z * (1 - k);
@@ -658,30 +770,28 @@
   function perbaruiPratinjauTinggiPanel() {
     const Z = parseFloat(document.getElementById('dimZ').value);
     const radiusCm = ambilRadiusCm();
-    const rasio = parseFloat(document.getElementById('rasioRadius').value);
     const info = document.getElementById('tinggiPanelInfo');
 
-    if ([Z, radiusCm, rasio].some(v => isNaN(v)) || Z <= 0 || radiusCm <= 0 || rasio <= 0) {
-      info.innerHTML = 'Isi semua dimensi &amp; rasio dengan angka positif untuk melihat estimasi.';
+    if ([Z, radiusCm].some(v => isNaN(v)) || Z <= 0 || radiusCm <= 0) {
+      info.innerHTML = 'Isi semua dimensi dengan angka positif untuk melihat estimasi.';
       return null;
     }
     const keliling = 2 * Math.PI * radiusCm;
     const diameter = radiusCm * 2;
-    const hasil = hitungTinggiPanelSilinder(Z, radiusCm, rasio);
+    const hasil = hitungTinggiPanelSilinder(Z, radiusCm);
     if (hasil.seragam <= 0) {
-      info.innerHTML = `<b style="color:var(--red)">Radius bayangan (R=${hasil.R.toFixed(1)}cm) lebih kecil dari radius pipa — bayangan tidak menjangkau dinding. Perbesar rasio atau pakai pipa lebih kecil.</b>`;
+      info.innerHTML = `<b style="color:var(--red)">Radius bayangan (R=${hasil.R.toFixed(1)}cm) lebih kecil dari radius pipa — bayangan tidak menjangkau dinding. Perbesar Z atau pakai pipa lebih kecil.</b>`;
       return null;
     }
-    info.innerHTML = `Diameter: <b>${diameter.toFixed(1)}cm</b> · Keliling: <b>${keliling.toFixed(1)}cm</b> · Radius bayangan maks (R): <b>${hasil.R.toFixed(1)}cm</b>.<br/>Tinggi panel (otomatis, seragam di seluruh keliling): <b style="color:var(--accent)">${hasil.seragam} cm</b>.`;
+    info.innerHTML = `Diameter: <b>${diameter.toFixed(1)}cm</b> · Keliling: <b>${keliling.toFixed(1)}cm</b> · Radius bayangan maks (R = ${RASIO_RADIUS}×Z): <b>${hasil.R.toFixed(1)}cm</b>.<br/>Tinggi panel (otomatis, seragam di seluruh keliling): <b style="color:var(--accent)">${hasil.seragam} cm</b>.`;
     return { ...hasil, radiusCm, keliling, diameter };
   }
 
-  ['dimZ', 'diameterCm', 'kelilingCm', 'rasioRadius'].forEach(id => {
+  ['dimZ', 'diameterCm', 'kelilingCm'].forEach(id => {
     document.getElementById(id).addEventListener('input', perbaruiPratinjauTinggiPanel);
   });
   perbaruiPratinjauTinggiPanel();
 
-  // ---------- PIPELINE RENDER DENGAN WEB WORKER ----------
   function jalankanRenderWorker() {
     if (!loadedImage) return;
 
@@ -698,7 +808,7 @@
 
     const hasilTinggi = perbaruiPratinjauTinggiPanel();
     if (!hasilTinggi || hasilTinggi.seragam <= 0) {
-      showToast('Tinggi panel tidak valid — periksa rasio radius & ukuran pipa', true); return;
+      showToast('Tinggi panel tidak valid — periksa dimensi & ukuran pipa', true); return;
     }
     const panelHeightFinal = hasilTinggi.seragam;
 
@@ -706,13 +816,10 @@
     btn.disabled = true;
     btn.textContent = '⏳ Memproses Pola...';
 
-    const { bin, w, h, imgData } = buildBinary();
+    const { lum, bin, w, h, imgData } = buildSourceBuffers();
     tampilkanPratinjauBiner(w, h, bin, imgData);
 
-    const blobWorker = new Blob([document.getElementById('worker-script').textContent], { type: 'text/javascript' });
-    const worker = new Worker(URL.createObjectURL(blobWorker));
-
-    worker.postMessage({ bin, w, h, Z, radiusCm, panelHeightFinal, pxPerCm, tabLemCm, lanjutkanPola, jumlahSegmen });
+    const worker = getWorker();
 
     worker.onmessage = function(e) {
       dataRenderGlobal = e.data;
@@ -721,12 +828,7 @@
       document.getElementById('emptyPreview').style.display = 'none';
       let htmlPreview = '';
       segments.forEach(item => {
-        const canvasTemp = document.createElement('canvas');
-        canvasTemp.width = item.pxW; canvasTemp.height = item.pxH;
-        const ctxTemp = canvasTemp.getContext('2d');
-        ctxTemp.fillStyle = '#ffffff'; ctxTemp.fillRect(0, 0, item.pxW, item.pxH);
-        ctxTemp.fillStyle = '#14171c';
-        ctxTemp.fill(new Path2D(item.pathD), 'evenodd');
+        const canvasTemp = renderSegmenKeKanvas(item);
 
         htmlPreview += `
           <div class="stage-card">
@@ -735,7 +837,7 @@
               <div class="stage-meta">${item.wCmTotal.toFixed(1)} × ${item.hCm.toFixed(1)} cm</div>
             </div>
             <div class="canvas-stage">
-              <img src="${canvasTemp.toDataURL()}" style="height:200px; width:auto;" />
+              <img src="${canvasTemp.toDataURL()}" style="height:200px; width:auto;" alt="Segmen ${item.index}" />
             </div>
           </div>
         `;
@@ -753,8 +855,12 @@
       document.getElementById('btnPdf').disabled = false;
 
       showToast('Pola silinder berhasil diproses!');
-      worker.terminate();
     };
+
+    worker.postMessage(
+      { lum, w, h, Z, radiusCm, panelHeightFinal, pxPerCm, tabLemCm, lanjutkanPola, jumlahSegmen },
+      [lum.buffer]
+    );
   }
 
   function tampilkanPratinjauBiner(w, h, bin, imgDataOut) {
@@ -782,7 +888,6 @@
 </svg>`;
   }
 
-  // ---------- UTILITAS DPI PNG (chunk pHYs) ----------
   function crc32(bytes) {
     let c, crc = 0xFFFFFFFF;
     for (let i = 0; i < bytes.length; i++) {
@@ -832,19 +937,20 @@
     });
   }
 
-  // ---------- EKSPOR PNG / SVG (ZIP, satu file per segmen) ----------
-  function renderSegmenKeKanvas(item) {
+  function renderSegmenKeKanvas(item, fillColor = '#14171c') {
     const canvas = document.createElement('canvas');
     canvas.width = item.pxW; canvas.height = item.pxH;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, item.pxW, item.pxH);
-    ctx.fillStyle = '#14171c';
+    ctx.fillStyle = fillColor;
     ctx.fill(new Path2D(item.pathD), 'evenodd');
     return canvas;
   }
 
   function exportPaketZIP(tipeFormat) {
     if (!dataRenderGlobal) return;
+    if (!window.JSZip) { showToast('Gagal memuat modul ZIP, cek koneksi internet', true); return; }
+
     const { segments, nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm } = dataRenderGlobal;
     showToast(`Mempersiapkan ${tipeFormat.toUpperCase()}...`);
     const uniqueId = `shadow-art-silinder-${Date.now()}`;
@@ -854,7 +960,7 @@
     if (tipeFormat === 'png') {
       const pxPerCm = parseInt(document.getElementById('renderRes').value, 10);
       const tugas = segments.map(item => {
-        const canvasTemp = renderSegmenKeKanvas(item);
+        const canvasTemp = renderSegmenKeKanvas(item, '#14171c');
         return pngWithDpi(canvasTemp, pxPerCm).then(blob => {
           folder.file(`segmen-${item.index}.png`, blob);
         });
@@ -878,7 +984,6 @@
     }
   }
 
-  // ---------- EKSPOR PDF A4 LANDSCAPE (TILING JIKA SEGMEN > 1 LEMBAR) ----------
   const PDF_MARGIN_CM = 1.0;
   const PDF_GAP_CM = 0.6;
   const PDF_LABEL_H_CM = 0.5;
@@ -898,9 +1003,13 @@
 
   function pecahSegmenJadiPotongan(item, maxW, maxH) {
     const pxPerCmItem = item.pxW / item.wCmTotal;
-    const srcCanvas = renderSegmenKeKanvas(item);
+    const srcCanvas = renderSegmenKeKanvas(item, '#000000');
     const nCols = Math.max(1, Math.ceil(item.wCmTotal / maxW));
     const potongan = [];
+
+    const tileCanvas = document.createElement('canvas');
+    const tileCtx = tileCanvas.getContext('2d');
+
     for (let c = 0; c < nCols; c++) {
       const offsetXcm = c * maxW;
       const tileWcm = Math.min(maxW, item.wCmTotal - offsetXcm);
@@ -908,9 +1017,8 @@
       const sx = Math.round(offsetXcm * pxPerCmItem);
       const sw = Math.max(1, Math.round(tileWcm * pxPerCmItem));
       const sh = Math.max(1, Math.round(tileHcm * pxPerCmItem));
-      const tileCanvas = document.createElement('canvas');
       tileCanvas.width = sw; tileCanvas.height = sh;
-      tileCanvas.getContext('2d').drawImage(srcCanvas, sx, 0, sw, sh, 0, 0, sw, sh);
+      tileCtx.drawImage(srcCanvas, sx, 0, sw, sh, 0, 0, sw, sh);
       potongan.push({
         segIndex: item.index, tileWcm, tileHcm, offsetXcm,
         col: c + 1, totalCols: nCols, dataUrl: tileCanvas.toDataURL('image/png')

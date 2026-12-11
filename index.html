@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-bs-theme="dark">
+<html lang="id" data-bs-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,53 +17,198 @@
   />
   <!-- Google Fonts -->
   <link
-    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
 
   <style>
-    body {
-      font-family: 'Space Grotesk', sans-serif;
-      min-height: 100vh;
+
+    :root {
+      --bg: #eef1f5;
+      --panel: #ffffff;
+      --panel-raised: #f7f9fb;
+      --line: #dde3ea;
+      --line-bright: #c3ccd8;
+      --ink: #17212e;
+      --ink-dim: #57687a;
+      --ink-faint: #93a2b3;
+      --accent: #2563eb;
+      --accent-dim: #bcd0f7;
+      --radius: 8px;
+      --shadow-card: 0 1px 2px rgba(23,33,46,.04), 0 1px 8px rgba(23,33,46,.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      min-height: 100%;
+      margin: 0;
+      color: var(--ink);
+      font-family: "IBM Plex Sans", sans-serif;
+      -webkit-font-smoothing: antialiased;
       background:
-        radial-gradient(ellipse 900px 500px at 50% -10%, #1a1d2380 0%, transparent 60%),
-        var(--bs-body-bg);
+        linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
+        linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
+        var(--bg);
+    }
+
+    ::selection { background: var(--accent-dim); color: var(--ink); }
+
+    .container {
+      max-width: 960px !important;
+      padding-top: 34px !important;
+      padding-bottom: 64px !important;
     }
 
     .hero {
-      border-bottom: 1px solid var(--bs-border-color);
-    }
-
-    .shape-card {
-      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-      cursor: pointer;
-      text-decoration: none;
-      color: inherit;
-    }
-
-    .shape-card:hover {
-      transform: translateY(-4px);
-      border-color: var(--bs-warning) !important;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-      color: inherit;
-    }
-
-    .shape-card .icon-wrap {
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 193, 7, 0.1);
-      color: var(--bs-warning);
-      font-size: 1.75rem;
+      border-bottom: 1px solid var(--line) !important;
+      padding-bottom: 22px !important;
+      margin-bottom: 28px !important;
     }
 
     .eyebrow {
-      font-size: 0.7rem;
-      letter-spacing: 0.18em;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      letter-spacing: .18em;
+      color: var(--accent) !important;
     }
+
+    .eyebrow .bg-warning {
+      background: var(--accent) !important;
+      box-shadow: 0 0 0 3px var(--accent-dim) !important;
+    }
+
+    h1, h5, .card-title {
+      color: var(--ink);
+      letter-spacing: -.015em;
+    }
+
+    .hero h1 {
+      font-size: clamp(25px, 4vw, 30px);
+      font-weight: 700;
+    }
+
+    .hero p {
+      max-width: 600px;
+      color: var(--ink-dim) !important;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    .text-secondary,
+    .text-secondary-emphasis {
+      color: var(--ink-dim) !important;
+    }
+
+    .ls-wide { letter-spacing: .1em; }
+
+    .shape-card {
+      position: relative;
+      display: block;
+      height: 100%;
+      overflow: hidden;
+      color: var(--ink) !important;
+      text-decoration: none;
+      background: var(--panel) !important;
+      border: 1px solid var(--line) !important;
+      border-radius: var(--radius) !important;
+      box-shadow: var(--shadow-card);
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+
+    .shape-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-dim) 60%, transparent);
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+
+    .shape-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--accent) !important;
+      box-shadow: 0 8px 24px rgba(23,33,46,.09);
+      color: var(--ink) !important;
+    }
+
+    .shape-card:hover::before { opacity: 1; }
+
+    .shape-card .card-body { padding: 24px !important; }
+
+    .shape-card .icon-wrap {
+      width: 54px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: #eef4ff;
+      border: 1px solid var(--accent-dim);
+      color: var(--accent);
+      font-size: 1.45rem;
+    }
+
+    .shape-card .card-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .shape-card .card-text {
+      color: var(--ink-dim) !important;
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    .shape-card .text-warning {
+      color: var(--accent) !important;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+    }
+
+    .badge {
+      padding: 6px 10px;
+      border-radius: 5px !important;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: .04em;
+      background: #eef4ff !important;
+      color: var(--accent) !important;
+      border: 1px solid var(--accent-dim) !important;
+    }
+
+    footer {
+      border-color: var(--line) !important;
+      color: var(--ink-dim) !important;
+      font-size: 11px;
+      line-height: 1.7;
+    }
+
+    footer .text-body-tertiary {
+      color: var(--ink-faint) !important;
+    }
+
+    @media (max-width: 575.98px) {
+      .container {
+        padding: 26px 18px 44px !important;
+      }
+
+      .hero { margin-bottom: 24px !important; }
+      .shape-card .card-body { padding: 20px !important; }
+      .shape-card .icon-wrap { width: 48px; height: 48px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
   </style>
 </head>
 <body>

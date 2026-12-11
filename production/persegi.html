@@ -142,6 +142,14 @@
   .field input[type=range]{ width:100%; accent-color:var(--accent); }
   .field .range-val{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--accent); font-weight:600; float:right; }
 
+  .toggle-row{
+    display:flex; align-items:center; gap:9px;
+    font-size:13px; font-weight:500; color:var(--ink); cursor:pointer; user-select:none;
+  }
+  .toggle-row input[type=checkbox]{
+    width:16px; height:16px; accent-color:var(--accent); cursor:pointer; margin:0;
+  }
+
   .btn-render{
     width:100%; background:var(--accent); color:var(--accent-ink); border:none; border-radius:6px;
     font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:12.5px; letter-spacing:.04em;
@@ -189,15 +197,16 @@
     background-size:20px 20px; background-position:center;
     padding:16px; display:flex; align-items:center; justify-content:center; overflow:auto;
   }
-  .canvas-stage canvas{ max-width:100%; height:auto; display:block; border: 1px solid var(--line-bright); background:#fff; }
+  .canvas-stage canvas,
+  .canvas-stage img{ max-width:100%; height:auto; display:block; border: 1px solid var(--line-bright); background:#fff; }
 
-  .preview-grid{ display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; }
+  .preview-grid{ display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; margin-bottom:16px; }
   @media (max-width: 700px){ .preview-grid{ grid-template-columns:1fr; } }
   .side-card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow-card); }
   .side-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); background:var(--panel-raised); }
   .side-name{ display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono', monospace; font-size:11.5px; letter-spacing:.1em; font-weight:600; color:var(--ink); }
   .side-name .swatch{ width:8px; height:8px; border-radius:2px; }
-  
+
   .toast{
     position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
     background:var(--ink); border:1px solid var(--ink); color:#fff;
@@ -213,12 +222,12 @@
     <div class="head">
       <div class="eyebrow"><span class="dot"></span>Siluet Solid · Web Worker Engine</div>
       <h1>Shadow Art — Deteksi Siluet Pro</h1>
-      <div class="sub">Pemetaan terbalik (inverse projection) dengan background-processing. Ekspor paket manufaktur komparatif siap produksi langsung ke ZIP.</div>
+      <div class="sub">Pemetaan terbalik (inverse projection) dengan kurva vektor anti-alias. Ekspor paket manufaktur komparatif siap produksi langsung ke ZIP &amp; PDF A4.</div>
     </div>
 
     <div class="layout">
       <div class="panel">
-        
+
         <div class="panel-label"><span class="step-num">01</span>Upload Gambar</div>
         <label class="dropzone" id="dropzone">
           <span class="icon">
@@ -239,7 +248,7 @@
               <div class="fname" id="fname"></div>
               <div class="fmeta" id="fmeta"></div>
             </div>
-            <button class="btn-change" onclick="document.getElementById('fileInput').click()">Ganti</button>
+            <button type="button" class="btn-change" id="btnChange">Ganti</button>
           </div>
         </div>
 
@@ -255,14 +264,10 @@
           <div class="field"><label>X (Lebar) <span class="unit">cm</span></label><input type="number" id="dimX" value="12" step="0.1" /></div>
           <div class="field"><label>Y (Panjang) <span class="unit">cm</span></label><input type="number" id="dimY" value="16" step="0.1" /></div>
         </div>
+        <div class="meta-line" id="tinggiPanelInfo" style="margin-top:8px;"></div>
         <div class="field" style="margin-top:12px;">
-          <label>Rasio Radius Bayangan Maks <span class="unit">× Tinggi Lampu</span></label>
-          <input type="number" id="rasioRadius" value="4" step="0.1" min="3.1" />
-        </div>
-        <div class="meta-line" id="tinggiPanelInfo" style="margin-top:6px;"></div>
-        <div class="field" style="margin-top:12px;">
-            <label>Resolusi Render <span class="unit">px/cm</span> <span class="range-val" id="resVal">100</span></label>
-            <input type="range" id="renderRes" min="10" max="100" step="5" value="100" />
+          <label>Resolusi Render <span class="unit">px/cm</span> <span class="range-val" id="resVal">100</span></label>
+          <input type="range" id="renderRes" min="20" max="100" step="5" value="100" />
         </div>
 
         <div class="section-divider"></div>
@@ -280,20 +285,20 @@
         </div>
         <div class="meta-line" style="margin-top:6px;">Panel Kiri &amp; Kanan akan otomatis dikurangi ketebalan papan di kedua ujungnya (sambungan rata/polos). Hal ini dilakukan agar ketika panel dipasang, ukuran terluar kotak tetap presisi sesuai lebar dan panjang bingkai (X×Y).</div>
 
-        <button class="btn-render" id="btnProses" onclick="jalankanRenderWorker()" disabled>⚙ Deteksi &amp; Render Siluet</button>
+        <button type="button" class="btn-render" id="btnProses" disabled>⚙ Deteksi &amp; Render Siluet</button>
 
         <div class="meta-line" id="metaInfo" style="text-align: center; margin-top: 14px;"></div>
 
         <div class="export-bar">
-          <button class="btn-export" id="btnPng" onclick="exportPaketZIP('png')" disabled>
+          <button type="button" class="btn-export" id="btnPng" disabled>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             Unduh PNG (ZIP)
           </button>
-          <button class="btn-export" id="btnSvg" onclick="exportPaketZIP('svg')" disabled>
+          <button type="button" class="btn-export" id="btnSvg" disabled>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             Unduh SVG (ZIP)
           </button>
-          <button class="btn-export full highlight" id="btnPdf" onclick="exportPdfA4()" disabled>
+          <button type="button" class="btn-export full highlight" id="btnPdf" disabled>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6"/><path d="M9 15h1M9 12h6M9 18h6"/></svg>
             Unduh PDF A4 (Skala 1:1)
           </button>
@@ -321,6 +326,8 @@
   <div class="toast" id="toast"></div>
 
 <script id="worker-script" type="text/plain">
+  const RASIO_RADIUS = 4;
+
   function inverseProyeksi(sisi, Z, X, Y, zFrame, g) {
     const dX = X / 2, dY = Y / 2;
     const k = 1 - (zFrame / Z);
@@ -336,7 +343,18 @@
     return { tX, tY };
   }
 
-  // Engine Kontur Vektor (Parameter epsilon=0 dan smoothing=0 untuk mode mentah/polos)
+  function sampleBilinear(lum, w, h, fx, fy) {
+    if (fx < 0 || fx > w - 1 || fy < 0 || fy > h - 1) return 0;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+    const dx = fx - x0, dy = fy - y0;
+    const v00 = lum[y0 * w + x0];
+    const v10 = lum[y0 * w + x1];
+    const v01 = lum[y1 * w + x0];
+    const v11 = lum[y1 * w + x1];
+    return (v00 * (1 - dx) + v10 * dx) * (1 - dy) + (v01 * (1 - dx) + v11 * dx) * dy;
+  }
+
   function traceContours(bin, w, h) {
     function px(x, y) { if (x < 0 || x >= w || y < 0 || y >= h) return 0; return bin[y * w + x]; }
     const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -420,17 +438,66 @@
     return [pts[0], pts[pts.length - 1]];
   }
 
-  function rdpClosed(points, eps) {
-    if (points.length < 6 || eps <= 0) return points;
-    const mid = Math.floor(points.length / 2);
-    const chainA = points.slice(0, mid + 1);
-    const chainB = points.slice(mid).concat([points[0]]);
-    const simpA = rdpOpen(chainA, eps);
-    const simpB = rdpOpen(chainB, eps);
-    return simpA.slice(0, -1).concat(simpB.slice(0, -1));
+  // Cek apakah titik berada di tepi panel (x=0, x=w, y=0, y=h)
+  function isBoundaryPoint(p, w, h) {
+    return p[0] <= 0 || p[0] >= w || p[1] <= 0 || p[1] >= h;
   }
 
-  function ringToSmoothPath(points, smoothing) {
+  // Sederhanakan kontur tertutup dengan mengunci semua titik yang berada di batas panel
+  // agar garis batas tepi kiri/kanan/atas/bawah tidak melengkung
+  function simplifyContourPreserveBorders(points, w, h, eps) {
+    const n = points.length;
+    if (n < 4 || eps <= 0) return points;
+
+    // Tandai titik yang berada di tepi panel atau tepat masuk/keluar tepi panel
+    const anchorIndices = [];
+    for (let i = 0; i < n; i++) {
+      const prev = points[(i - 1 + n) % n];
+      const curr = points[i];
+      const next = points[(i + 1) % n];
+      const currB = isBoundaryPoint(curr, w, h);
+      const prevB = isBoundaryPoint(prev, w, h);
+      const nextB = isBoundaryPoint(next, w, h);
+
+      // Titik transisi antara tepi panel dan interior, atau sudut bingkai
+      if (currB && (!prevB || !nextB || ((prev[0] !== next[0]) && (prev[1] !== next[1])))) {
+        anchorIndices.push(i);
+      }
+    }
+
+    // Jika seluruh kontur berada di dalam panel (tidak menyentuh tepi sama sekali)
+    if (anchorIndices.length < 2) {
+      const mid = Math.floor(n / 2);
+      const chainA = points.slice(0, mid + 1);
+      const chainB = points.slice(mid).concat([points[0]]);
+      const simpA = rdpOpen(chainA, eps);
+      const simpB = rdpOpen(chainB, eps);
+      return simpA.slice(0, -1).concat(simpB.slice(0, -1));
+    }
+
+    // Jalankan RDP per segmen di antara titik jangkar tepi
+    const result = [];
+    const k = anchorIndices.length;
+    for (let a = 0; a < k; a++) {
+      const startIdx = anchorIndices[a];
+      const endIdx = anchorIndices[(a + 1) % k];
+      const seg = [];
+      let idx = startIdx;
+      while (true) {
+        seg.push(points[idx]);
+        if (idx === endIdx) break;
+        idx = (idx + 1) % n;
+      }
+      const simpSeg = rdpOpen(seg, eps);
+      // Tambahkan semua titik kecuali titik akhir (karena jadi titik awal segmen berikutnya)
+      for (let j = 0; j < simpSeg.length - 1; j++) {
+        result.push(simpSeg[j]);
+      }
+    }
+    return result;
+  }
+
+  function ringToSmoothPath(points, w, h, smoothing) {
     const n = points.length;
     if (n < 3) return '';
     if (smoothing <= 0.01) {
@@ -438,30 +505,79 @@
       for (let i = 1; i < n; i++) d += `L${points[i][0]},${points[i][1]} `;
       return d + 'Z';
     }
+
     function pt(i) { return points[((i % n) + n) % n]; }
+
+    // Tandai titik yang merupakan sudut tajam atau berada di tepi panel
+    const isCorner = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const pPrev = pt(i - 1), pCurr = pt(i), pNext = pt(i + 1);
+      if (isBoundaryPoint(pCurr, w, h)) {
+        isCorner[i] = 1;
+        continue;
+      }
+      const v1x = pCurr[0] - pPrev[0], v1y = pCurr[1] - pPrev[1];
+      const v2x = pNext[0] - pCurr[0], v2y = pNext[1] - pCurr[1];
+      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      if (l1 > 0 && l2 > 0) {
+        const cosA = (v1x * v2x + v1y * v2y) / (l1 * l2);
+        // Sudut belokan > ~60 derajat dianggap sudut tajam
+        if (cosA < 0.5) isCorner[i] = 1;
+      }
+    }
+
     let d = `M${pt(0)[0]},${pt(0)[1]} `;
     for (let i = 0; i < n; i++) {
-      const p0 = pt(i - 1), p1 = pt(i), p2 = pt(i + 1), p3 = pt(i + 2);
-      const c1x = p1[0] + (p2[0]-p0[0]) * smoothing / 6;
-      const c1y = p1[1] + (p2[1]-p0[1]) * smoothing / 6;
-      const c2x = p2[0] - (p3[0]-p1[0]) * smoothing / 6;
-      const c2y = p2[1] - (p3[1]-p1[1]) * smoothing / 6;
+      const i1 = i % n;
+      const i2 = (i + 1) % n;
+      const p1 = pt(i1);
+      const p2 = pt(i2);
+
+      // Jika segmen berada di tepi panel, wajib garis lurus L
+      if (isBoundaryPoint(p1, w, h) && isBoundaryPoint(p2, w, h)) {
+        d += `L${p2[0]},${p2[1]} `;
+        continue;
+      }
+
+      // Jika kedua ujung sudut tajam, gunakan garis lurus L
+      if (isCorner[i1] && isCorner[i2]) {
+        d += `L${p2[0]},${p2[1]} `;
+        continue;
+      }
+
+      // Clamp tangent pada titik sudut/tepi agar kurva tidak melesat keluar ("telinga")
+      const p0 = isCorner[i1] ? p1 : pt(i - 1);
+      const p3 = isCorner[i2] ? p2 : pt(i + 2);
+
+      let c1x = p1[0] + (p2[0] - p0[0]) * smoothing / 6;
+      let c1y = p1[1] + (p2[1] - p0[1]) * smoothing / 6;
+      let c2x = p2[0] - (p3[0] - p1[0]) * smoothing / 6;
+      let c2y = p2[1] - (p3[1] - p1[1]) * smoothing / 6;
+
+      // Pastikan control point tidak pernah keluar melewati batas panel
+      c1x = Math.max(0, Math.min(w, c1x));
+      c1y = Math.max(0, Math.min(h, c1y));
+      c2x = Math.max(0, Math.min(w, c2x));
+      c2y = Math.max(0, Math.min(h, c2y));
+
       d += `C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${p2[0]},${p2[1]} `;
     }
     return d + 'Z';
   }
 
-  function gridToVectorPath(bin, w, h, epsilon, smoothing) {
+  function gridToVectorPath(bin, w, h, pxPerCm) {
     const contours = traceContours(bin, w, h);
+    const epsilon = Math.max(0.45, Math.min(1.1, pxPerCm / 90));
+    const smoothing = 0.75;
     let d = '';
     contours.forEach(c => {
-      const simplified = rdpClosed(c, epsilon);
-      d += ringToSmoothPath(simplified, smoothing) + ' ';
+      if (c.length < 4) return;
+      const simplified = simplifyContourPreserveBorders(c, w, h, epsilon);
+      d += ringToSmoothPath(simplified, w, h, smoothing) + ' ';
     });
     return d.trim();
   }
 
-  // Sambungan Polos (Dipangkas pada ujung kiri & kanan)
   function terapkanSambunganPolos(fullBuffer, pxWFull, pxH, insetPx) {
     const pxWBaru = Math.max(1, pxWFull - insetPx * 2);
     const bufferBaru = new Uint8Array(pxWBaru * pxH);
@@ -474,50 +590,57 @@
   }
 
   self.onmessage = function(e) {
-    const { bin, w, h, Z, X, Y, panelHeightFinal, pxPerCm, ketebalanCm, aktifkanAlas } = e.data;
-    const scale = 80 / w;
-    const cx0 = w / 2, cy0 = h / 2;
+    const { lum, w, h, Z, X, Y, panelHeightFinal, pxPerCm, ketebalanCm, aktifkanAlas } = e.data;
+    const R = RASIO_RADIUS * Z;
+    const scale = (2 * R) / w;
+    const cx0 = (w - 1) / 2, cy0 = (h - 1) / 2;
     const panelHeightCm = panelHeightFinal;
     const pxH = Math.round(panelHeightCm * pxPerCm);
     const insetPx = Math.round((ketebalanCm || 0) * pxPerCm);
+
+    const subOffsets = [0.25, 0.75];
 
     function renderProyeksiPenuh(side, panelWidthCmNominal) {
       const pxWFull = Math.round(panelWidthCmNominal * pxPerCm);
       const bufferFull = new Uint8Array(pxWFull * pxH);
       for (let py = 0; py < pxH; py++) {
         for (let pxCoord = 0; pxCoord < pxWFull; pxCoord++) {
-          const gFisik = (pxCoord / pxPerCm) - (panelWidthCmNominal / 2);
-          const zFisik = panelHeightCm - (py / pxPerCm);
-          const inv = inverseProyeksi(side, Z, X, Y, zFisik, gFisik);
-          if (inv) {
-            let tX = inv.tX; let tY = inv.tY;
-            const sx = Math.round((tX / scale) + cx0);
-            const sy = Math.round(cy0 - (tY / scale));
-            if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
-              if (bin[sy * w + sx] === 1) bufferFull[py * pxWFull + pxCoord] = 1;
+          let acc = 0;
+          for (let syi = 0; syi < 2; syi++) {
+            const zFisik = panelHeightCm - ((py + subOffsets[syi]) / pxPerCm);
+            for (let sxi = 0; sxi < 2; sxi++) {
+              const gFisik = ((pxCoord + subOffsets[sxi]) / pxPerCm) - (panelWidthCmNominal / 2);
+              const inv = inverseProyeksi(side, Z, X, Y, zFisik, gFisik);
+              if (inv) {
+                const fx = (inv.tX / scale) + cx0;
+                const fy = cy0 - (inv.tY / scale);
+                acc += sampleBilinear(lum, w, h, fx, fy);
+              }
             }
           }
+          if ((acc * 0.25) >= 0.5) bufferFull[py * pxWFull + pxCoord] = 1;
         }
       }
       return { bufferFull, pxWFull };
     }
 
-    // Panel ALAS: BUKAN hasil proyeksi lampu, melainkan potongan langsung/tegak lurus dari
-    // bagian tengah gambar sumber (area X×Y persis di jejak boks) — area ini secara struktural
-    // tidak pernah tersentuh oleh proyeksi ke dinding manapun (selalu jadi blind spot).
     function renderPanelAlas() {
       const pxWAlas = Math.round(X * pxPerCm);
       const pxHAlas = Math.round(Y * pxPerCm);
       const bufferAlas = new Uint8Array(pxWAlas * pxHAlas);
       for (let py = 0; py < pxHAlas; py++) {
-        const yCm = (Y / 2) - (py / pxPerCm);
         for (let pxCoord = 0; pxCoord < pxWAlas; pxCoord++) {
-          const xCm = (pxCoord / pxPerCm) - (X / 2);
-          const sx = Math.round((xCm / scale) + cx0);
-          const sy = Math.round(cy0 - (yCm / scale));
-          if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
-            if (bin[sy * w + sx] === 1) bufferAlas[py * pxWAlas + pxCoord] = 1;
+          let acc = 0;
+          for (let syi = 0; syi < 2; syi++) {
+            const yCm = (Y / 2) - ((py + subOffsets[syi]) / pxPerCm);
+            const fy = cy0 - (yCm / scale);
+            for (let sxi = 0; sxi < 2; sxi++) {
+              const xCm = ((pxCoord + subOffsets[sxi]) / pxPerCm) - (X / 2);
+              const fx = (xCm / scale) + cx0;
+              acc += sampleBilinear(lum, w, h, fx, fy);
+            }
           }
+          if ((acc * 0.25) >= 0.5) bufferAlas[py * pxWAlas + pxCoord] = 1;
         }
       }
       return { bufferAlas, pxWAlas, pxHAlas };
@@ -545,20 +668,20 @@
 
     const hasilSisi = {
       'Atas': {
-        grid: bufferAtas, pxW: dataAtas.pxWFull, pxH, wCm: X, hCm: panelHeightCm,
-        pathD: gridToVectorPath(bufferAtas, dataAtas.pxWFull, pxH, 0, 0)
+        pxW: dataAtas.pxWFull, pxH, wCm: X, hCm: panelHeightCm,
+        pathD: gridToVectorPath(bufferAtas, dataAtas.pxWFull, pxH, pxPerCm)
       },
       'Bawah': {
-        grid: bufferBawah, pxW: dataBawah.pxWFull, pxH, wCm: X, hCm: panelHeightCm,
-        pathD: gridToVectorPath(bufferBawah, dataBawah.pxWFull, pxH, 0, 0)
+        pxW: dataBawah.pxWFull, pxH, wCm: X, hCm: panelHeightCm,
+        pathD: gridToVectorPath(bufferBawah, dataBawah.pxWFull, pxH, pxPerCm)
       },
       'Kiri': {
-        grid: infoKiri.buffer, pxW: infoKiri.pxW, pxH, wCm: lebarKiriKananFinal, hCm: panelHeightCm,
-        pathD: gridToVectorPath(infoKiri.buffer, infoKiri.pxW, pxH, 0, 0)
+        pxW: infoKiri.pxW, pxH, wCm: lebarKiriKananFinal, hCm: panelHeightCm,
+        pathD: gridToVectorPath(infoKiri.buffer, infoKiri.pxW, pxH, pxPerCm)
       },
       'Kanan': {
-        grid: infoKanan.buffer, pxW: infoKanan.pxW, pxH, wCm: lebarKiriKananFinal, hCm: panelHeightCm,
-        pathD: gridToVectorPath(infoKanan.buffer, infoKanan.pxW, pxH, 0, 0)
+        pxW: infoKanan.pxW, pxH, wCm: lebarKiriKananFinal, hCm: panelHeightCm,
+        pathD: gridToVectorPath(infoKanan.buffer, infoKanan.pxW, pxH, pxPerCm)
       }
     };
 
@@ -567,8 +690,8 @@
     if (aktifkanAlas) {
       const dataAlas = renderPanelAlas();
       hasilSisi['Alas'] = {
-        grid: dataAlas.bufferAlas, pxW: dataAlas.pxWAlas, pxH: dataAlas.pxHAlas, wCm: X, hCm: Y,
-        pathD: gridToVectorPath(dataAlas.bufferAlas, dataAlas.pxWAlas, dataAlas.pxHAlas, 0, 0)
+        pxW: dataAlas.pxWAlas, pxH: dataAlas.pxHAlas, wCm: X, hCm: Y,
+        pathD: gridToVectorPath(dataAlas.bufferAlas, dataAlas.pxWAlas, dataAlas.pxHAlas, pxPerCm)
       };
       totalSolidPixels += hitungTotal(dataAlas.bufferAlas);
     }
@@ -578,21 +701,35 @@
 </script>
 
 <script>
+  const RASIO_RADIUS = 4;
   let loadedImage = null;
-  let workCanvas = document.createElement('canvas');
-  let workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+  const workCanvas = document.createElement('canvas');
+  const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
   const MAX_DIM = 4000;
   const sisiList = ['Atas', 'Bawah', 'Kanan', 'Kiri'];
   const sisiColor = { Atas: '#5ec8ff', Bawah: '#ff7a7a', Kanan: '#7ee787', Kiri: '#c792ea', Alas: '#f5a623' };
 
-  // Daftar sisi untuk ekspor: 4 dinding + Alas jika sedang aktif di hasil render terakhir.
-  // Blueprint komposit (buatKanvasGambarTeknik/buatSvgGambarTeknik) TETAP hanya memuat 4 dinding
-  // (layoutnya dipatok 2x2), jadi Alas selalu diekspor sebagai file terpisah.
+  let dataRenderGlobal = null;
+  let activeWorker = null;
+  let workerBlobUrl = null;
+
+  function getWorker() {
+    if (!activeWorker) {
+      const blobWorker = new Blob([document.getElementById('worker-script').textContent], { type: 'text/javascript' });
+      workerBlobUrl = URL.createObjectURL(blobWorker);
+      activeWorker = new Worker(workerBlobUrl);
+    }
+    return activeWorker;
+  }
+
+  window.addEventListener('beforeunload', () => {
+    if (activeWorker) activeWorker.terminate();
+    if (workerBlobUrl) URL.revokeObjectURL(workerBlobUrl);
+  });
+
   function daftarSisiEkspor() {
     return (dataRenderGlobal && dataRenderGlobal['Alas']) ? [...sisiList, 'Alas'] : sisiList;
   }
-  
-  let dataRenderGlobal = null;
 
   function showToast(msg, warn=false){
     const t = document.getElementById('toast');
@@ -602,10 +739,15 @@
     t._timer = setTimeout(() => { t.className = 'toast'; }, 2600);
   }
 
-  // UI Setup Dropzone
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
   fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+  document.getElementById('btnChange').addEventListener('click', () => fileInput.click());
+  document.getElementById('btnProses').addEventListener('click', jalankanRenderWorker);
+  document.getElementById('btnPng').addEventListener('click', () => exportPaketZIP('png'));
+  document.getElementById('btnSvg').addEventListener('click', () => exportPaketZIP('svg'));
+  document.getElementById('btnPdf').addEventListener('click', exportPdfA4);
+
   dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
   dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
   dropzone.addEventListener('drop', e => {
@@ -615,8 +757,8 @@
 
   document.getElementById('renderRes').addEventListener('input', e => document.getElementById('resVal').textContent = e.target.value);
 
-  function hitungTinggiPanelOtomatis(Z, X, Y, rasio) {
-    const R = rasio * Z;
+  function hitungTinggiPanelOtomatis(Z, X, Y) {
+    const R = RASIO_RADIUS * Z;
     const dX = X / 2, dY = Y / 2;
     function tinggiUntuk(baseOffset) {
       if (!(R > 0) || baseOffset >= R) return 0;
@@ -633,23 +775,23 @@
     const Z = parseFloat(document.getElementById('dimZ').value);
     const X = parseFloat(document.getElementById('dimX').value);
     const Y = parseFloat(document.getElementById('dimY').value);
-    const rasio = parseFloat(document.getElementById('rasioRadius').value);
     const info = document.getElementById('tinggiPanelInfo');
 
-    if ([Z, X, Y, rasio].some(v => isNaN(v)) || Z <= 0 || X <= 0 || Y <= 0 || rasio <= 0) {
-      info.innerHTML = 'Isi semua dimensi &amp; rasio dengan angka positif untuk melihat estimasi tinggi panel.';
+    if ([Z, X, Y].some(v => isNaN(v)) || Z <= 0 || X <= 0 || Y <= 0) {
+      info.innerHTML = 'Isi semua dimensi dengan angka positif untuk melihat estimasi tinggi panel.';
       return null;
     }
-    const hasil = hitungTinggiPanelOtomatis(Z, X, Y, rasio);
+    const hasil = hitungTinggiPanelOtomatis(Z, X, Y);
+    const R = RASIO_RADIUS * Z;
     if (hasil.seragam <= 0) {
-      info.innerHTML = `<b style="color:var(--red)">Radius bayangan (R=${(rasio*Z).toFixed(1)}cm) lebih kecil dari setengah dimensi bingkai — bayangan tidak menjangkau panel. Perbesar rasio atau perkecil X/Y.</b>`;
+      info.innerHTML = `<b style="color:var(--red)">Radius bayangan (R=${R.toFixed(1)}cm) lebih kecil dari setengah dimensi bingkai — bayangan tidak menjangkau panel. Perbesar Z atau perkecil X/Y.</b>`;
       return null;
     }
-    info.innerHTML = `Radius bayangan maks (R): <b>${(rasio*Z).toFixed(1)} cm</b>. Tinggi dibutuhkan — Atas/Bawah: <b>${hasil.hAtasBawah.toFixed(1)}cm</b>, Kiri/Kanan: <b>${hasil.hKiriKanan.toFixed(1)}cm</b>. Tinggi panel diseragamkan (dibulatkan ke atas): <b style="color:var(--accent)">${hasil.seragam} cm</b>.`;
+    info.innerHTML = `Radius bayangan maks (R = ${RASIO_RADIUS}×Z): <b>${R.toFixed(1)} cm</b>. Tinggi dibutuhkan — Atas/Bawah: <b>${hasil.hAtasBawah.toFixed(1)}cm</b>, Kiri/Kanan: <b>${hasil.hKiriKanan.toFixed(1)}cm</b>. Tinggi panel diseragamkan (dibulatkan ke atas): <b style="color:var(--accent)">${hasil.seragam} cm</b>.`;
     return hasil;
   }
 
-  ['dimZ', 'dimX', 'dimY', 'rasioRadius'].forEach(id => {
+  ['dimZ', 'dimX', 'dimY'].forEach(id => {
     document.getElementById(id).addEventListener('input', perbaruiPratinjauTinggiPanel);
   });
   perbaruiPratinjauTinggiPanel();
@@ -667,7 +809,11 @@
         document.getElementById('fmeta').textContent = `${img.naturalWidth}×${img.naturalHeight}px`;
         document.getElementById('dropzone').style.display = 'none';
         document.getElementById('fileCard').classList.add('show');
-        showToast('Gambar dimuat — atur dimensi lalu tekan Render');
+        if (img.naturalWidth !== img.naturalHeight) {
+          showToast('Peringatan: gambar tidak 1:1, gambar idealnya persegi', true);
+        } else {
+          showToast('Gambar dimuat — atur dimensi lalu tekan Render');
+        }
       };
       img.onerror = () => showToast('Gagal membaca gambar', true);
       img.src = e.target.result;
@@ -675,7 +821,7 @@
     reader.readAsDataURL(file);
   }
 
-  function buildBinary() {
+  function buildSourceBuffers() {
     let w = loadedImage.naturalWidth, h = loadedImage.naturalHeight;
     if (Math.max(w, h) > MAX_DIM) {
       const s = MAX_DIM / Math.max(w, h);
@@ -683,19 +829,20 @@
     }
     workCanvas.width = w; workCanvas.height = h;
     workCtx.drawImage(loadedImage, 0, 0, w, h);
-    
+
     const imgData = workCtx.getImageData(0, 0, w, h);
     const px = imgData.data;
-    
-    // Treshold dikunci di 128 (asumsi B&W solid dari user)
-    const threshold = 128;
 
+    const lum = new Float32Array(w * h);
     const bin = new Uint8Array(w * h);
     for (let i = 0, p = 0; i < px.length; i += 4, p++) {
-      const lum = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2];
-      bin[p] = (lum < threshold) ? 1 : 0;
+      const alpha = px[i + 3] / 255;
+      const gray = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+      const darkness = (1 - gray) * alpha;
+      lum[p] = darkness;
+      bin[p] = darkness >= 0.5 ? 1 : 0;
     }
-    return { bin, w, h, imgData };
+    return { lum, bin, w, h, imgData };
   }
 
   function jalankanRenderWorker() {
@@ -713,7 +860,7 @@
 
     const hasilTinggi = perbaruiPratinjauTinggiPanel();
     if (!hasilTinggi || hasilTinggi.seragam <= 0) {
-      showToast('Tinggi panel tidak valid — periksa rasio radius & dimensi bingkai', true); return;
+      showToast('Tinggi panel tidak valid — periksa dimensi bingkai', true); return;
     }
     const panelHeightFinal = hasilTinggi.seragam;
 
@@ -721,31 +868,19 @@
     btn.disabled = true;
     btn.textContent = '⏳ Memproses Siluet...';
 
-    const { bin, w, h, imgData } = buildBinary();
+    const { lum, bin, w, h, imgData } = buildSourceBuffers();
     tampilkanPratinjauBiner(w, h, bin, imgData);
 
-    const blobWorker = new Blob([document.getElementById('worker-script').textContent], { type: 'text/javascript' });
-    const worker = new Worker(URL.createObjectURL(blobWorker));
-
-    // Kirim data ke worker thread
-    worker.postMessage({ bin, w, h, Z, X, Y, panelHeightFinal, pxPerCm, ketebalanCm, aktifkanAlas: document.getElementById('aktifkanAlas').checked });
+    const worker = getWorker();
 
     worker.onmessage = function(e) {
       const { hasilSisi, totalSolidPixels } = e.data;
-      dataRenderGlobal = hasilSisi; 
+      dataRenderGlobal = hasilSisi;
 
       let htmlPreview = '<div class="preview-grid">';
       sisiList.forEach(side => {
         const item = hasilSisi[side];
-        
-        const canvasTemp = document.createElement('canvas');
-        canvasTemp.width = item.pxW; canvasTemp.height = item.pxH;
-        const ctxTemp = canvasTemp.getContext('2d');
-
-        ctxTemp.fillStyle = '#ffffff';
-        ctxTemp.fillRect(0, 0, item.pxW, item.pxH);
-        ctxTemp.fillStyle = '#14171c';
-        ctxTemp.fill(new Path2D(item.pathD), 'evenodd');
+        const canvasTemp = renderPanelKeKanvas(item);
 
         htmlPreview += `
           <div class="side-card">
@@ -756,7 +891,7 @@
               <div class="side-meta">${item.wCm.toFixed(1)} × ${item.hCm.toFixed(1)} cm</div>
             </div>
             <div class="canvas-stage">
-              <img src="${canvasTemp.toDataURL()}" style="max-width:100%; height:auto; display:block; border:1px solid #383f4a;" />
+              <img src="${canvasTemp.toDataURL()}" alt="Panel ${side}" />
             </div>
           </div>
         `;
@@ -765,13 +900,7 @@
 
       if (hasilSisi['Alas']) {
         const item = hasilSisi['Alas'];
-        const canvasAlas = document.createElement('canvas');
-        canvasAlas.width = item.pxW; canvasAlas.height = item.pxH;
-        const ctxAlas = canvasAlas.getContext('2d');
-        ctxAlas.fillStyle = '#ffffff';
-        ctxAlas.fillRect(0, 0, item.pxW, item.pxH);
-        ctxAlas.fillStyle = '#14171c';
-        ctxAlas.fill(new Path2D(item.pathD), 'evenodd');
+        const canvasAlas = renderPanelKeKanvas(item);
 
         htmlPreview += `
           <div class="stage-card">
@@ -780,30 +909,34 @@
               <div class="stage-meta">${item.wCm.toFixed(1)} × ${item.hCm.toFixed(1)} cm</div>
             </div>
             <div class="canvas-stage">
-              <img src="${canvasAlas.toDataURL()}" style="max-width:100%; height:auto; display:block; border:1px solid #383f4a;" />
+              <img src="${canvasAlas.toDataURL()}" alt="Panel Alas" />
             </div>
           </div>
         `;
       }
 
       document.getElementById('polaPreviewArea').innerHTML = htmlPreview;
-      
+
       const infoSambungan = ketebalanCm > 0
-        ? `Kiri/Kanan dikompensasi tebal papan ${ (ketebalanCm*10).toFixed(1) }mm (sambungan polos).<br/>`
+        ? `Kiri/Kanan dikompensasi tebal papan ${(ketebalanCm*10).toFixed(1)}mm (sambungan polos).<br/>`
         : '';
       const infoAlas = hasilSisi['Alas'] ? `Panel Alas aktif (${hasilSisi['Alas'].wCm.toFixed(1)}×${hasilSisi['Alas'].hCm.toFixed(1)}cm, mengisi blind spot tengah).<br/>` : '';
-        
+
       document.getElementById('metaInfo').innerHTML = `Render Web Worker sukses pada <b>${pxPerCm} px/cm</b>.<br/>Tinggi lampu (Z): <b>${Z}cm</b> — Tinggi panel seragam: <b>${panelHeightFinal}cm</b>.<br/>${infoSambungan}${infoAlas}Total area pejal: <b>~${(totalSolidPixels / (pxPerCm*pxPerCm)).toFixed(2)} cm²</b>`;
-      
+
       btn.disabled = false;
       btn.textContent = '⚙ Deteksi & Render Siluet';
       document.getElementById('btnPng').disabled = false;
       document.getElementById('btnSvg').disabled = false;
       document.getElementById('btnPdf').disabled = false;
-      
-      showToast('Siluet berhasil diproses tanpa lag!');
-      worker.terminate(); 
+
+      showToast('Siluet berhasil diproses dengan kurva halus!');
     };
+
+    worker.postMessage(
+      { lum, w, h, Z, X, Y, panelHeightFinal, pxPerCm, ketebalanCm, aktifkanAlas: document.getElementById('aktifkanAlas').checked },
+      [lum.buffer]
+    );
   }
 
   function tampilkanPratinjauBiner(w, h, bin, imgDataOut) {
@@ -815,7 +948,7 @@
     const canvas = document.getElementById('viewCanvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
-    
+
     const d = imgDataOut.data;
     for (let i = 0; i < bin.length; i++) {
       const v = bin[i] === 1 ? 20 : 255;
@@ -837,7 +970,7 @@
     const X = parseFloat(document.getElementById('dimX').value);
     const Y = parseFloat(document.getElementById('dimY').value);
     const H = dataRenderGlobal['Atas'].hCm;
-    
+
     const bpCanvas = document.createElement('canvas');
     bpCanvas.width = 2000; bpCanvas.height = 1600;
     const ctx = bpCanvas.getContext('2d');
@@ -845,21 +978,21 @@
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, bpCanvas.width, bpCanvas.height);
     ctx.lineWidth = 2; ctx.strokeStyle = '#262b33'; ctx.strokeRect(20, 20, bpCanvas.width-40, bpCanvas.height-40);
 
-    ctx.fillStyle = '#0b0d10'; ctx.font = 'bold 36px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#0b0d10'; ctx.font = 'bold 36px "IBM Plex Sans", sans-serif';
     ctx.fillText("SHADOW ART BLUEPRINT — RENCANA MANUFAKTUR CETAKAN", 50, 80);
-    
-    ctx.fillStyle = '#565d68'; ctx.font = '16px "JetBrains Mono", monospace';
+
+    ctx.fillStyle = '#565d68'; ctx.font = '16px "IBM Plex Mono", monospace';
     ctx.fillText(`ID Rencana: SHADOW-ART-${Date.now()}  |  Tinggi Lampu (Z): ${Z}cm  |  Tinggi Panel Seragam: ${H}cm  |  X:${X}cm, Y:${Y}cm`, 50, 115);
     ctx.beginPath(); ctx.moveTo(50, 140); ctx.lineTo(1950, 140); ctx.stroke();
 
-    ctx.fillStyle = '#14171c'; ctx.font = 'italic 16px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#14171c'; ctx.font = 'italic 16px "IBM Plex Sans", sans-serif';
     let manualY = 175;
     const manualLines = [
       "Petunjuk Penting Perakitan Panel:",
       "1. Struktur ini berbasis Inverse Projection (Proyeksi Balik dari sebuah titik lampu).",
       "2. Z adalah TINGGI LAMPU dari lantai boks, BUKAN tinggi panel dinding.",
       "3. Tinggi panel dinding (semua sisi diseragamkan) dihitung otomatis dari radius bayangan",
-      "   maksimum, lalu dibulatkan ke atas — lihat nilai 'Tinggi Panel Seragam' di atas.",
+      "   maksimum (R = 4 × Z), lalu dibulatkan ke atas — lihat nilai 'Tinggi Panel Seragam' di atas.",
       "4. Pasang panel ATAS & BAWAH sejajar lebar rangka (X), panel KIRI & KANAN sejajar panjang rangka (Y).",
       "5. Pastikan titik lampu LED berada tepat di tengah koordinat (X/2, Y/2) pada ketinggian Z dari lantai."
     ];
@@ -890,10 +1023,10 @@
       ctx.fill(new Path2D(pData.pathD), 'evenodd');
       ctx.restore();
 
-      ctx.fillStyle = '#0b0d10'; ctx.font = 'bold 20px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#0b0d10'; ctx.font = 'bold 20px "IBM Plex Mono", monospace';
       ctx.fillText(`PANEL ${side.toUpperCase()}`, box.x, box.y - 35);
-      
-      ctx.fillStyle = '#565d68'; ctx.font = '15px "JetBrains Mono", monospace';
+
+      ctx.fillStyle = '#565d68'; ctx.font = '15px "IBM Plex Mono", monospace';
       ctx.fillText(`Dimensi: ${pData.wCm.toFixed(1)} cm × ${pData.hCm.toFixed(1)} cm  (${pData.pxW}×${pData.pxH}px)`, box.x, box.y - 12);
 
       ctx.strokeStyle = '#8b929e'; ctx.lineWidth = 1;
@@ -903,7 +1036,7 @@
       ctx.fillText(`${pData.hCm.toFixed(1)} cm`, box.x + drawW + 25, box.y + (drawH/2) + 5);
     });
 
-    ctx.fillStyle = '#8b929e'; ctx.font = '12px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#8b929e'; ctx.font = '12px "IBM Plex Mono", monospace';
     ctx.fillText("Shadow Art Engine Automated Blueprint - Hak Cipta Komparatif © 2026", 50, 1550);
 
     return bpCanvas;
@@ -914,7 +1047,7 @@
     const X = parseFloat(document.getElementById('dimX').value);
     const Y = parseFloat(document.getElementById('dimY').value);
     const H = dataRenderGlobal['Atas'].hCm;
-    
+
     const posLayout = {
       'Atas':  { x: 100,  y: 350,  wMax: 700, hMax: 400 },
       'Bawah': { x: 1000, y: 350,  wMax: 700, hMax: 400 },
@@ -986,7 +1119,7 @@
             data[8] = 1;
 
             const typeBytes = new TextEncoder().encode('pHYs');
-            const body = new Uint8Array(13); 
+            const body = new Uint8Array(13);
             body.set(typeBytes, 0);
             body.set(data, 4);
             const crcVal = crc32(body);
@@ -1017,7 +1150,8 @@
 
   function exportPaketZIP(tipeFormat) {
     if (!dataRenderGlobal || Object.keys(dataRenderGlobal).length === 0) return;
-    
+    if (!window.JSZip) { showToast('Gagal memuat modul ZIP, cek koneksi internet', true); return; }
+
     showToast(`Mempersiapkan paket kompresi ZIP untuk ${tipeFormat.toUpperCase()}...`);
     const zip = new JSZip();
     const uniqueId = `shadow-art-${Date.now()}`;
@@ -1028,13 +1162,7 @@
 
       const tugasPanel = daftarSisiEkspor().map(side => {
         const item = dataRenderGlobal[side];
-
-        const canvasTemp = document.createElement('canvas');
-        canvasTemp.width = item.pxW; canvasTemp.height = item.pxH;
-        const ctxTemp = canvasTemp.getContext('2d');
-        ctxTemp.fillStyle = '#ffffff'; ctxTemp.fillRect(0, 0, item.pxW, item.pxH);
-        ctxTemp.fillStyle = '#14171c';
-        ctxTemp.fill(new Path2D(item.pathD), 'evenodd');
+        const canvasTemp = renderPanelKeKanvas(item, '#14171c');
 
         return pngWithDpi(canvasTemp, pxPerCm).then(blob => {
           folderUtama.file(`panel-${side.toLowerCase()}.png`, blob);
@@ -1073,17 +1201,17 @@
   }
 
   const PDF_MARGIN_CM = 1.0;
-  const PDF_GAP_CM = 0.6;      
-  const PDF_LABEL_H_CM = 0.5;  
-  const PDF_PAGE_W = 29.7;     
-  const PDF_PAGE_H = 21.0;     
+  const PDF_GAP_CM = 0.6;
+  const PDF_LABEL_H_CM = 0.5;
+  const PDF_PAGE_W = 29.7;
+  const PDF_PAGE_H = 21.0;
 
-  function renderPanelKeKanvas(item) {
+  function renderPanelKeKanvas(item, fillColor = '#000000') {
     const canvas = document.createElement('canvas');
     canvas.width = item.pxW; canvas.height = item.pxH;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, item.pxW, item.pxH);
-    ctx.fillStyle = '#000000';
+    ctx.fillStyle = fillColor;
     ctx.fill(new Path2D(item.pathD), 'evenodd');
     return canvas;
   }
@@ -1106,10 +1234,13 @@
 
   function pecahPanelJadiPotongan(side, item, maxW, maxH) {
     const pxPerCmItem = item.pxW / item.wCm;
-    const srcCanvas = renderPanelKeKanvas(item);
+    const srcCanvas = renderPanelKeKanvas(item, '#000000');
     const nCols = Math.max(1, Math.ceil(item.wCm / maxW));
     const nRows = Math.max(1, Math.ceil(item.hCm / maxH));
     const potongan = [];
+
+    const tileCanvas = document.createElement('canvas');
+    const tileCtx = tileCanvas.getContext('2d');
 
     for (let r = 0; r < nRows; r++) {
       for (let c = 0; c < nCols; c++) {
@@ -1123,9 +1254,8 @@
         const sw = Math.max(1, Math.round(tileWcm * pxPerCmItem));
         const sh = Math.max(1, Math.round(tileHcm * pxPerCmItem));
 
-        const tileCanvas = document.createElement('canvas');
         tileCanvas.width = sw; tileCanvas.height = sh;
-        tileCanvas.getContext('2d').drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        tileCtx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
 
         potongan.push({
           side, tileWcm, tileHcm, offsetXcm, offsetYcm,
