@@ -767,6 +767,13 @@ function renderItemKeKanvas(item, fillColor = '#14171c', maxW = 0) {
   ctx.fillStyle = fillColor;
   traceLoops(ctx, item.loops, s);
   ctx.fill('evenodd');
+  if (item.disk) {
+    ctx.strokeStyle = '#8b929e';
+    ctx.lineWidth = Math.max(1, cw / 400);
+    ctx.beginPath();
+    ctx.arc(cw / 2, ch / 2, cw / 2 - ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   return canvas;
 }
 
@@ -893,7 +900,7 @@ function jalankanPool({ workerText, cfg, lum, tasks, onProgress }) {
    PDF VEKTOR (penulis PDF minimal; satuan input = cm, titik asal kiri-atas)
    ============================================================ */
 const PDF_K = 72 / 2.54;
-const WIN_ANSI = { '×': 215, '—': 151, '–': 150, '²': 178, '°': 176, '·': 183, '≈': 126 };
+const WIN_ANSI = { 'Ø': 216, '×': 215, '—': 151, '–': 150, '²': 178, '°': 176, '·': 183, '≈': 126 };
 
 function pdfStr(s) {
   let o = '';
@@ -956,6 +963,16 @@ class PdfDoc {
   }
   rect(x, y, w, h, lw = 0.02, gray = 0.5) {
     this.raw(`q ${gray} G ${this.n(lw * PDF_K)} w ${this.n(this.X(x))} ${this.n(this.Y(y + h))} ${this.n(w * PDF_K)} ${this.n(h * PDF_K)} re S Q`);
+  }
+  circle(cx, cy, r, lw = 0.02, gray = 0.5, clip = null) {
+    const k = 0.5522847498 * r;
+    const P = (x, y) => this.n(this.X(x)) + ' ' + this.n(this.Y(y));
+    let s = 'q ';
+    if (clip) s += `${this.n(this.X(clip.x))} ${this.n(this.Y(clip.y + clip.h))} ${this.n(clip.w * PDF_K)} ${this.n(clip.h * PDF_K)} re W n `;
+    s += `${gray} G ${this.n(lw * PDF_K)} w ${P(cx + r, cy)} m ${P(cx + r, cy + k)} ${P(cx + k, cy + r)} ${P(cx, cy + r)} c ` +
+         `${P(cx - k, cy + r)} ${P(cx - r, cy + k)} ${P(cx - r, cy)} c ${P(cx - r, cy - k)} ${P(cx - k, cy - r)} ${P(cx, cy - r)} c ` +
+         `${P(cx + k, cy - r)} ${P(cx + r, cy - k)} ${P(cx + r, cy)} c S Q`;
+    this.raw(s);
   }
   line(x1, y1, x2, y2, lw = 0.02, gray = 0.5, dash = null) {
     const d = dash ? `[${dash.map(v => this.n(v * PDF_K)).join(' ')}] 0 d` : '[] 0 d';
@@ -1083,6 +1100,7 @@ function gambarHalamanPotongan(doc, panels, pages, labelFn) {
       const imgX = t.x, imgY = t.y + t.labelH;
       doc.placeForm(p.formId, imgX - t.offX, imgY - t.offY, p.hCm, { x: imgX, y: imgY, w: t.tileW, h: t.tileH });
       doc.rect(imgX, imgY, t.tileW, t.tileH, 0.02, 0.55);
+      if (p.disk) doc.circle(imgX - t.offX + p.wCm / 2, imgY - t.offY + p.hCm / 2, p.wCm / 2, 0.03, 0.2, { x: imgX, y: imgY, w: t.tileW, h: t.tileH });
       doc.text(labelFn(p, t), t.x, t.y + 0.33, 8, { bold: true });
       if (t.nCols > 1 || t.nRows > 1) gambarPenandaUkur(doc, t, imgX, imgY);
       if (p.tabXcm && p.tabXcm > t.offX && p.tabXcm < t.offX + t.tileW) {
