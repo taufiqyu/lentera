@@ -286,6 +286,13 @@
         <label class="toggle-row"><input type="checkbox" id="aktifkanAlas" /> Aktifkan panel Alas (cakram dasar pipa, Ø = diameter luar)</label>
         <div class="meta-line" style="margin-top:6px;">Jumlah Segmen = 1 → satu lembar pola menerus penuh keliling. Jika &gt;1, keliling dibagi rata jadi beberapa potongan yang disambung berurutan; tiap sambungan diberi tab lem yang sama. Ukur keliling pipa asli dengan pita/tali — diameter di kemasan PVC seringkali tidak presisi.</div>
 
+                <label class="toggle-row" style="margin-top:12px;"><input type="checkbox" id="pangkasTinggi" checked /> Pangkas tinggi panel otomatis (ikuti titik hitam tertinggi)</label>
+        <div class="field" style="margin-top:8px;">
+          <label>Padding di atas titik hitam tertinggi <span class="unit">mm</span></label>
+          <input type="number" id="paddingMm" value="5" step="0.5" min="0" />
+        </div>
+        <div class="meta-line" style="margin-top:6px;">Tinggi dibuat seragam untuk semua panel dinding. Bagian atas yang dipangkas hanya berisi lubang, jadi bayangan tidak berubah. Panel Alas tidak ikut dipangkas.</div>
+
         <button type="button" class="btn-render" id="btnProses" disabled>⚙ Deteksi &amp; Render Pola Silinder</button>
 
         <div class="meta-line" id="metaInfo" style="text-align: center; margin-top: 14px;"></div>
@@ -869,6 +876,23 @@ function buildZip(files) {
   return new Blob([...chunks, ...central, end], { type: 'application/zip' });
 }
 
+/* ---------- Pangkas tinggi seragam: titik hitam tertinggi + padding ---------- */
+// items: panel dinding ({pxH, loops}); semua dipangkas dari ATAS dengan jumlah piksel sama (tepi bawah tetap di lantai).
+function pangkasTinggiSeragam(items, ppc, padCm) {
+  const pxH0 = items[0].pxH;
+  let ymin = Infinity;
+  for (const it of items) for (const l of it.loops) for (let i = 1; i < l.length; i += 2) if (l[i] < ymin) ymin = l[i];
+  if (!isFinite(ymin)) return { cut: 0, pxH: pxH0, hCm: pxH0 / ppc, ymin };
+  const hCmRaw = (pxH0 - ymin) / ppc + padCm;
+  const hCm = Math.max(1, Math.ceil(hCmRaw * 10 - 1e-9) / 10);          // naik ke 1 mm terdekat
+  const newPx = Math.min(pxH0, Math.ceil(hCm * ppc - 1e-6));
+  const cut = pxH0 - newPx;
+  if (cut > 0) {
+    for (const it of items) { for (const l of it.loops) for (let i = 1; i < l.length; i += 2) l[i] -= cut; it.pxH = newPx; }
+  }
+  return { cut, pxH: newPx, hCm: newPx / ppc, ymin };
+}
+
 /* ---------- Pool Web Worker ---------- */
 function jalankanPool({ workerText, cfg, lum, tasks, onProgress }) {
   return new Promise((resolve, reject) => {
@@ -1041,35 +1065,70 @@ class PdfDoc {
 }
 
 /* ---------- Tata letak potongan A4 ---------- */
-const PDF_PAGE_W = 29.7, PDF_PAGE_H = 21.0, PDF_MARGIN = 1.0, PDF_GAP = 0.6;
-const LABEL_H_SINGLE = 0.5, LABEL_H_TILED = 1.0;
+const PDF_PAGE_W = 29.7, PDF_PAGE_H = 21.0, PDF_MARGIN = 0.6, PDF_GAP = 0.5;
+const LABEL_H_SINGLE = 0.5, LABEL_H_TILED = 1.0, LEFT_RULER = 0.4;
 
-// panels: [{ wCm, hCm, ... }] → potongan + halaman (halaman 0 = lembar petunjuk, diisi pemanggil)
+// Susun potongan ke rak (shelf) first-fit lintas halaman; coba beberapa urutan, ambil yang halamannya paling sedikit.
+function packPotongan(order) {
+  const M = PDF_MARGIN, right = PDF_PAGE_W - M, bottom = PDF_PAGE_H - M, eps = 1e-3;
+  const pages = [];
+  const taruh = (pg, shelf, t, sw) => { t.x = shelf.x + t.lp; t.y = shelf.y; shelf.x += sw + PDF_GAP; pg.items.push(t); };
+  for (const src of order) {
+    const t = { ...src };
+    const sw = t.tileW + t.lp, sh = t.tileH + t.labelH;
+    let ok = false;
+    for (const pg of pages) {
+      for (const sf of pg.shelves) {
+        if (sh <= sf.h + eps && sf.x + sw <= right + eps) { taruh(pg, sf, t, sw); ok = true; break; }
+      }
+      if (ok) break;
+    }
+    if (!ok) {
+      for (const pg of pages) {
+        if (pg.nextY + sh <= bottom + eps) {
+          const sf = { y: pg.nextY, h: sh, x: M };
+          pg.shelves.push(sf); pg.nextY += sh + PDF_GAP; taruh(pg, sf, t, sw); ok = true; break;
+        }
+      }
+    }
+    if (!ok) {
+      const pg = { shelves: [], items: [], nextY: M };
+      pages.push(pg);
+      const sf = { y: pg.nextY, h: sh, x: M };
+      pg.shelves.push(sf); pg.nextY += sh + PDF_GAP; taruh(pg, sf, t, sw);
+    }
+  }
+  return pages.map(p => p.items);
+}
+
+// panels: [{ wCm, hCm, ... }] → halaman berisi potongan (halaman petunjuk ditambahkan pemanggil)
 function tataLetakPotongan(panels) {
   const usableW = PDF_PAGE_W - 2 * PDF_MARGIN, usableH = PDF_PAGE_H - 2 * PDF_MARGIN;
   const tiles = [];
   panels.forEach((p, pi) => {
     const single = p.wCm <= usableW + 1e-6 && p.hCm <= usableH - LABEL_H_SINGLE + 1e-6;
-    const maxH = usableH - LABEL_H_TILED;
-    const nCols = single ? 1 : Math.max(1, Math.ceil(p.wCm / usableW - 1e-9));
+    const maxW = usableW - LEFT_RULER, maxH = usableH - LABEL_H_TILED;
+    const nCols = single ? 1 : Math.max(1, Math.ceil(p.wCm / maxW - 1e-9));
     const nRows = single ? 1 : Math.max(1, Math.ceil(p.hCm / maxH - 1e-9));
     const tileW = p.wCm / nCols, tileH = p.hCm / nRows;
     for (let r = 0; r < nRows; r++) for (let c = 0; c < nCols; c++) {
       tiles.push({ pi, c, r, nCols, nRows, offX: c * tileW, offY: r * tileH, tileW, tileH,
-        labelH: single ? LABEL_H_SINGLE : LABEL_H_TILED });
+        labelH: single ? LABEL_H_SINGLE : LABEL_H_TILED, lp: (!single && nRows > 1) ? LEFT_RULER : 0 });
     }
   });
-  const pages = [[]];
-  let cx = PDF_MARGIN, cy = PDF_MARGIN, rowH = 0;
-  for (const t of tiles) {
-    const slotW = t.tileW, slotH = t.tileH + t.labelH;
-    if (cx + slotW > PDF_PAGE_W - PDF_MARGIN + 1e-3) { cy += rowH + PDF_GAP; cx = PDF_MARGIN; rowH = 0; }
-    if (cy + slotH > PDF_PAGE_H - PDF_MARGIN + 1e-3) { pages.push([]); cx = PDF_MARGIN; cy = PDF_MARGIN; rowH = 0; }
-    t.x = cx; t.y = cy;
-    pages[pages.length - 1].push(t);
-    cx += slotW + PDF_GAP; rowH = Math.max(rowH, slotH);
+  const slotH = t => t.tileH + t.labelH, slotW = t => t.tileW + t.lp;
+  const urutan = [
+    tiles,
+    tiles.slice().sort((a, b) => slotH(b) - slotH(a)),
+    tiles.slice().sort((a, b) => slotW(b) - slotW(a)),
+    tiles.slice().sort((a, b) => slotW(b) * slotH(b) - slotW(a) * slotH(a))
+  ];
+  let terbaik = null;
+  for (const o of urutan) {
+    const hasil = packPotongan(o);
+    if (!terbaik || hasil.length < terbaik.length) terbaik = hasil;
   }
-  return pages;
+  return terbaik.length ? terbaik : [[]];
 }
 
 function fmtCm(v) { const s = (Math.round(v * 10) / 10).toFixed(1); return s.endsWith('.0') ? s.slice(0, -2) : s; }
@@ -1115,7 +1174,7 @@ function gambarHalamanPotongan(doc, panels, pages, labelFn) {
         doc.line(lx, imgY, lx, imgY + t.tileH, 0.03, 0.2, [0.25, 0.15]);
       }
     }
-    doc.text(`Hal ${pgi + 2}/${totalPages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 0.45, 7, { align: 'right', gray: 0.4 });
+    doc.text(`Hal ${pgi + 2}/${totalPages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 0.25, 7, { align: 'right', gray: 0.4 });
   });
 }
 
@@ -1130,7 +1189,7 @@ function gambarHalamanPetunjuk(doc, judul, instruksi, ringkasan, totalPages) {
   doc.line(kx + 2.5, ky, kx + 2.5, ky + 5, 0.015, 0.4);
   doc.text('Kotak kalibrasi: harus tepat 5 cm × 5 cm setelah dicetak', kx + 5.6, ky + 2.5, 9);
   doc.text(ringkasan, kx, ky + 5.9, 9);
-  doc.text(`Hal 1/${totalPages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 0.45, 7, { align: 'right', gray: 0.4 });
+  doc.text(`Hal 1/${totalPages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 0.25, 7, { align: 'right', gray: 0.4 });
 }
 
 /* ============================================================
@@ -1223,7 +1282,7 @@ function perbaruiPratinjauTinggiPanel() {
     info.innerHTML = `<b style="color:var(--red)">Radius bayangan (R=${hasil.R.toFixed(1)}cm) lebih kecil dari radius pipa — bayangan tidak menjangkau dinding. Perbesar Z atau pakai pipa lebih kecil.</b>`;
     return null;
   }
-  info.innerHTML = `Diameter: <b>${diameter.toFixed(1)}cm</b> · Keliling: <b>${keliling.toFixed(1)}cm</b> · Radius bayangan maks (R = ${RASIO_RADIUS}×Z): <b>${hasil.R.toFixed(1)}cm</b>.<br/>Tinggi panel (otomatis, seragam di seluruh keliling): <b style="color:var(--accent)">${hasil.seragam} cm</b>.`;
+  info.innerHTML = `Diameter: <b>${diameter.toFixed(1)}cm</b> · Keliling: <b>${keliling.toFixed(1)}cm</b> · Radius bayangan maks (R = ${RASIO_RADIUS}×Z): <b>${hasil.R.toFixed(1)}cm</b>.<br/>Batas tinggi panel (rumus): <b style="color:var(--accent)">${hasil.seragam} cm</b> — dipangkas otomatis setelah render bila opsi pangkas aktif.`;
   return { ...hasil, radiusCm, keliling, diameter };
 }
 ['dimZ', 'diameterCm', 'kelilingCm'].forEach(id => document.getElementById(id).addEventListener('input', perbaruiPratinjauTinggiPanel));
@@ -1278,14 +1337,23 @@ async function jalankanRender() {
       onProgress: (d, n) => { btn.textContent = `⏳ Memproses ${d}/${n} segmen...`; }
     });
 
+    const padMm = Math.max(0, parseFloat(document.getElementById('paddingMm').value) || 0);
+    const pangkasAktif = document.getElementById('pangkasTinggi').checked;
+    let tinggiAkhir = panelH, infoPangkas = '';
+    if (pangkasAktif) {
+      const r = pangkasTinggiSeragam(hasil.filter(it => it.kind !== 'alas'), ppc, padMm / 10);
+      tinggiAkhir = r.pxH / ppc;
+      if (r.cut > 0) infoPangkas = `Tinggi dipangkas ${panelH} → <b>${tinggiAkhir.toFixed(1)} cm</b> (titik hitam tertinggi + padding ${padMm} mm).<br/>`;
+      else infoPangkas = 'Tinggi tidak bisa dipangkas (hitam menyentuh tepi atas panel).<br/>';
+    }
     let totalSolid = 0;
     const itemAlas = hasil.find(it => it.kind === 'alas');
     const alas = itemAlas ? { index: 0, pxW: itemAlas.pxW, pxH: itemAlas.pxH, wCmDesain: itemAlas.pxW / ppc, wCmTotal: itemAlas.pxW / ppc, hCm: itemAlas.pxH / ppc, loops: itemAlas.loops, disk: true } : null;
     const segments = hasil.filter(it => it.kind !== 'alas').map(it => {
       totalSolid += it.solid;
-      return { index: it.index, pxW: it.pxW, pxH: it.pxH, wCmDesain: (it.pxW - tabPx) / ppc, wCmTotal: it.pxW / ppc, hCm: panelH, loops: it.loops };
+      return { index: it.index, pxW: it.pxW, pxH: it.pxH, wCmDesain: (it.pxW - tabPx) / ppc, wCmTotal: it.pxW / ppc, hCm: tinggiAkhir, loops: it.loops };
     });
-    dataRenderGlobal = { alas, segments, nSegmen, radiusCm, circumferenceCm: circ, hCm: panelH, tabLemCm: tabPx / ppc, ppc, Z };
+    dataRenderGlobal = { alas, segments, nSegmen, radiusCm, circumferenceCm: circ, hCm: tinggiAkhir, hRumus: panelH, pangkas: pangkasAktif, padMm, tabLemCm: tabPx / ppc, ppc, Z };
 
     document.getElementById('emptyPreview').style.display = 'none';
     let html = '';
@@ -1300,7 +1368,7 @@ async function jalankanRender() {
     const infoTab = tabPx > 0 ? `Tab lem tiap sambungan: ${(tabPx / ppc).toFixed(1)}cm.<br/>` : '';
     const infoAlas = alas ? `Panel Alas aktif (cakram Ø ${alas.wCmTotal.toFixed(1)}cm, mengikuti diameter luar).<br/>` : '';
     const infoSegmen = nSegmen > 1 ? `Dipecah jadi <b>${nSegmen} segmen</b>.<br/>` : '';
-    document.getElementById('metaInfo').innerHTML = `Render selesai pada <b>${ppc} px/cm</b> (kontur subpiksel).<br/>Diameter: <b>${(radiusCm * 2).toFixed(1)}cm</b> — Keliling: <b>${circ.toFixed(1)}cm</b> — Tinggi panel: <b>${panelH}cm</b>.<br/>${infoSegmen}${infoTab}${infoAlas}Total area pejal: <b>~${(totalSolid / (ppc * ppc)).toFixed(2)} cm²</b>`;
+    document.getElementById('metaInfo').innerHTML = `Render selesai pada <b>${ppc} px/cm</b> (kontur subpiksel).<br/>Diameter: <b>${(radiusCm * 2).toFixed(1)}cm</b> — Keliling: <b>${circ.toFixed(1)}cm</b> — Tinggi panel: <b>${tinggiAkhir.toFixed(1)}cm</b>.<br/>${infoPangkas}${infoSegmen}${infoTab}${infoAlas}Total area pejal: <b>~${(totalSolid / (ppc * ppc)).toFixed(2)} cm²</b>`;
     ['btnPng', 'btnSvg', 'btnPdf'].forEach(id => document.getElementById(id).disabled = false);
     showToast('Pola silinder berhasil diproses!');
   } catch (err) {
@@ -1356,7 +1424,7 @@ async function exportPdfA4() {
   if (!dataRenderGlobal) return;
   showToast('Menyusun PDF A4 vektor...');
   try {
-    const { alas, segments, nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm } = dataRenderGlobal;
+    const { alas, segments, nSegmen, radiusCm, circumferenceCm, hCm, tabLemCm, hRumus, pangkas, padMm } = dataRenderGlobal;
     const doc = new PdfDoc(PDF_PAGE_W, PDF_PAGE_H);
     const panels = segments.map(s => ({
       label: `SEGMEN ${s.index}/${nSegmen}`, wCm: s.wCmTotal, hCm: s.hCm,
@@ -1370,13 +1438,17 @@ async function exportPdfA4() {
       '2. JANGAN pilih "Fit to Page" — itu mengubah ukuran cetak.',
       '3. Ukur kotak kalibrasi 5×5 cm di bawah dengan penggaris sebelum digulung ke pipa.',
       '4. Panel besar dipecah jadi potongan; sambungkan dengan mencocokkan angka penanda ukur (cm) di tepi potongan.',
-      `5. Pola dibagi ${nSegmen} segmen. Rekatkan tab lem (${tabLemCm.toFixed(1)} cm, di kanan garis putus-putus) menimpa awal segmen berikutnya,`,
-      '   berurutan mengelilingi pipa. Garis putus-putus = batas desain / tab lem.',
+      tabLemCm > 0
+        ? `5. Pola dibagi ${nSegmen} segmen. Rekatkan tab lem (${tabLemCm.toFixed(1)} cm, di kanan garis putus-putus) menimpa awal segmen berikutnya,`
+        : (nSegmen > 1 ? `5. Pola dibagi ${nSegmen} segmen. Sambung ujung ke ujung berurutan mengelilingi pipa (tanpa tab lem).` : '5. Satu lembar melingkar penuh; kedua ujungnya bertemu (tanpa tab lem).'),
+      ...(tabLemCm > 0 ? ['   berurutan mengelilingi pipa. Garis putus-putus = batas desain / tab lem.'] : []),
       '6. ORIENTASI: gulung dengan pola menghadap KE LUAR pipa; tepi bawah pola = dasar pipa (lantai). Pola terbaca kiri ke kanan.',
       '7. SANGAT DISARANKAN: ukur ulang keliling pipa dengan tali/pita sebelum memotong — diameter nominal PVC sering berbeda.'
     ];
+    const nomor = () => instruksi.filter(l => /^\d+\./.test(l)).length + 1;
+    if (pangkas) instruksi.push(`${nomor()}. Tinggi panel seragam = titik hitam tertinggi + padding ${padMm} mm (batas rumus ${hRumus} cm). Bagian atas yang dipangkas hanya berisi lubang.`);
     if (alas) {
-      instruksi.push(`8. Panel ALAS = cakram Ø ${alas.wCmTotal.toFixed(1)} cm (diameter luar pipa, tanpa potongan tebal dinding). Bukan hasil proyeksi:`);
+      instruksi.push(`${nomor()}. Panel ALAS = cakram Ø ${alas.wCmTotal.toFixed(1)} cm (diameter luar pipa, tanpa potongan tebal dinding). Bukan hasil proyeksi:`);
       instruksi.push('   potongan langsung bagian tengah gambar, dilihat dari atas. Potong mengikuti garis lingkaran.');
     }
     gambarHalamanPetunjuk(doc, 'PANDUAN CETAK A4 LANDSCAPE — POLA SILINDER (SKALA 1:1)', instruksi,
