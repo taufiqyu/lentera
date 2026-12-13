@@ -1,0 +1,74 @@
+{
+  "persegi/Atas": {
+    "loops": 9,
+    "titik": 602,
+    "luas": 167065.78,
+    "solid": 167093,
+    "pxW": 600,
+    "pxH": 450
+  },
+  "persegi/Bawah": {
+    "loops": 10,
+    "titik": 452,
+    "luas": 222256.3,
+    "solid": 196224,
+    "pxW": 600,
+    "pxH": 450
+  },
+  "persegi/Kanan": {
+    "loops": 9,
+    "titik": 773,
+    "luas": 249672.17,
+    "solid": 249671,
+    "pxW": 770,
+    "pxH": 450
+  },
+  "persegi/Kiri": {
+    "loops": 9,
+    "titik": 783,
+    "luas": 249668.47,
+    "solid": 249669,
+    "pxW": 770,
+    "pxH": 450
+  },
+  "persegi/Alas": {
+    "loops": 2,
+    "titik": 344,
+    "luas": 703406.81,
+    "solid": 256548,
+    "pxW": 600,
+    "pxH": 800
+  },
+  "silinder/seg1": {
+    "loops": 9,
+    "titik": 274,
+    "luas": 267434.53,
+    "solid": 267170,
+    "pxW": 1097,
+    "pxH": 400
+  },
+  "silinder/seg2": {
+    "loops": 6,
+    "titik": 264,
+    "luas": 269689.6,
+    "solid": 269427,
+    "pxW": 1098,
+    "pxH": 400
+  },
+  "silinder/seg3": {
+    "loops": 6,
+    "titik": 214,
+    "luas": 310460.21,
+    "solid": 309136,
+    "pxW": 1097,
+    "pxH": 400
+  },
+  "silinder/alas": {
+    "loops": 2,
+    "titik": 526,
+    "luas": 1008809.27,
+    "solid": 562004,
+    "pxW": 1000,
+    "pxH": 1000
+  }
+}
