@@ -1,0 +1,84 @@
+/* Deteksi pulau pejal (potongan hitam yang tidak tersambung ke dasar) + jembatan, dan ukuran bentang atap lubang.
+   Medan berformat sama dengan tracer: Uint8 berukuran (pxW+4)×(pxH+4), isi panel di offset 2. */
+
+const ARAH = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+
+export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 = 1.0, bridgeMm = 1.2 }) {
+  const gw = pxW + 4, N = pxW * pxH;
+  const at = (p, q) => (q + 2) * gw + (p + 2);
+  const label = new Int32Array(N).fill(-1);
+  const queue = new Int32Array(N);
+  const comps = [];
+  const pxMm2 = (10 / ppc) * (10 / ppc);
+  for (let q = 0; q < pxH; q++) for (let p = 0; p < pxW; p++) {
+    const idx = q * pxW + p;
+    if (label[idx] >= 0 || field[at(p, q)] < 128) continue;
+    const id = comps.length;
+    let head = 0, tail = 0, anchored = false;
+    queue[tail++] = idx; label[idx] = id;
+    while (head < tail) {
+      const c = queue[head++], cq = (c / pxW) | 0, cp = c - cq * pxW;
+      if (cq >= pxH - anchorRows) anchored = true;
+      if (cp > 0) { const n = c - 1; if (label[n] < 0 && field[at(cp - 1, cq)] >= 128) { label[n] = id; queue[tail++] = n; } }
+      if (cp < pxW - 1) { const n = c + 1; if (label[n] < 0 && field[at(cp + 1, cq)] >= 128) { label[n] = id; queue[tail++] = n; } }
+      if (cq > 0) { const n = c - pxW; if (label[n] < 0 && field[at(cp, cq - 1)] >= 128) { label[n] = id; queue[tail++] = n; } }
+      if (cq < pxH - 1) { const n = c + pxW; if (label[n] < 0 && field[at(cp, cq + 1)] >= 128) { label[n] = id; queue[tail++] = n; } }
+    }
+    comps.push({ size: tail, anchored, pix: anchored ? null : queue.slice(0, tail) });
+  }
+  const stat = { ditemukan: 0, dijembatani: 0, dibuang: 0, gagal: 0 };
+  const islands = comps.map((c, i) => ({ c, i })).filter(o => !o.c.anchored).sort((a, b) => b.c.size - a.c.size);
+  stat.ditemukan = islands.length;
+  if (!islands.length) return stat;
+  const vis = new Int32Array(N), par = new Int32Array(N);
+  let stamp = 0;
+  const r = Math.max(1, Math.round(bridgeMm * ppc / 10 / 2));
+  const stampDisc = (cp, cq) => {
+    for (let dq = -r; dq <= r; dq++) for (let dp = -r; dp <= r; dp++) {
+      if (dp * dp + dq * dq > r * r) continue;
+      const p = cp + dp, q = cq + dq;
+      if (p < 0 || q < 0 || p >= pxW || q >= pxH) continue;
+      field[at(p, q)] = 255;
+    }
+  };
+  const minPx = minAreaMm2 / pxMm2;
+  for (const { c } of islands) {
+    if (c.size < minPx) {
+      for (const idx of c.pix) { const q = (idx / pxW) | 0, p = idx - q * pxW; field[at(p, q)] = 0; label[idx] = -1; }
+      stat.dibuang++; continue;
+    }
+    stamp++;
+    let head = 0, tail = 0, hit = -1;
+    for (const idx of c.pix) { vis[idx] = stamp; par[idx] = -1; queue[tail++] = idx; }
+    while (head < tail && hit < 0) {
+      const cur = queue[head++], cq = (cur / pxW) | 0, cp = cur - cq * pxW;
+      for (const [dp, dq] of ARAH) {                    // 4-tetangga: jembatan lurus (sumbu), bawah diutamakan
+        const p = cp + dp, q = cq + dq;
+        if (p < 0 || q < 0 || p >= pxW || q >= pxH) continue;
+        const n = q * pxW + p;
+        if (vis[n] === stamp) continue;
+        vis[n] = stamp; par[n] = cur;
+        const lb = label[n];
+        if ((lb >= 0 && comps[lb].anchored) || q >= pxH - anchorRows) { hit = cur; break; }   // target: pulau terhubung ATAU baris dasar
+        queue[tail++] = n;
+      }
+    }
+    if (hit < 0) { stat.gagal++; continue; }
+    for (let cur = hit; cur >= 0; cur = par[cur]) { const q = (cur / pxW) | 0; stampDisc(cur - q * pxW, q); }
+    c.anchored = true; stat.dijembatani++;
+  }
+  return stat;
+}
+
+// Bentang horizontal terpanjang piksel putih yang di atasnya pejal (atap lubang saat dinding dicetak tegak), dalam mm
+export function bentangAtapMaks(field, pxW, pxH, ppc) {
+  const gw = pxW + 4, at = (p, q) => (q + 2) * gw + (p + 2);
+  let best = 0;
+  for (let q = 1; q < pxH; q++) {
+    let run = 0;
+    for (let p = 0; p < pxW; p++) {
+      if (field[at(p, q)] < 128 && field[at(p, q - 1)] >= 128) { run++; if (run > best) best = run; } else run = 0;
+    }
+  }
+  return best * 10 / ppc;
+}

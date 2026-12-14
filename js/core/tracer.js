@@ -184,10 +184,10 @@ export function dedupe(p) {
   return out;
 }
 
-export function fieldToLoops(field, pxW, pxH, ppc) {
+export function fieldToLoops(field, pxW, pxH, ppc, epsPx) {
   padField(field, pxW, pxH);
   const raw = traceIso(field, pxW + 4, pxH + 4);
-  const eps = Math.max(0.1, 0.003 * ppc);   // ~0,03 mm
+  const eps = epsPx !== undefined ? epsPx : Math.max(0.1, 0.003 * ppc);   // bawaan ~0,03 mm
   const result = [];
   for (const loop of raw) {
     let p = simplifyClosed(loop, eps);

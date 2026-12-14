@@ -2,6 +2,7 @@
 import { subCount } from '../core/sampler.js';
 import { sampleBilinear, footprint } from '../core/sampler.js';
 import { MAX_CELLS, countSolid, fieldToLoops } from '../core/tracer.js';
+import { tanganiPulau, bentangAtapMaks } from '../core/islands.js';
 
 let G = null;     // konfigurasi (dari thread utama)
 let LUM = null;   // Uint8Array gambar sumber
@@ -12,8 +13,8 @@ const fp = (proj, g, z) => footprint(proj, g, z, G.ppc);
 
 /* ===== Persegi: dinding (inverse projection) + Alas (crop ortografik) ===== */
 // Koefisien per sisi: fx = cx0 + (cxg*g + cxc)/k/scale ; fy = cy0 + (cyg*g + cyc)/k/scale
-function sideCoef(side) {
-  const dX = G.X / 2, dY = G.Y / 2;
+function sideCoef(side, dOv) {
+  const dX = dOv !== undefined ? dOv : G.X / 2, dY = dOv !== undefined ? dOv : G.Y / 2;
   switch (side) {
     case 'Atas':  return { cxg: 1,  cxc: 0,   cyg: 0,  cyc: -dY };
     case 'Bawah': return { cxg: -1, cxc: 0,   cyg: 0,  cyc: dY };
@@ -22,8 +23,8 @@ function sideCoef(side) {
   }
 }
 
-function makeWallProj(side) {
-  const c = sideCoef(side);
+function makeWallProj(side, dOv) {
+  const c = sideCoef(side, dOv);
   return function (g, z, out) {
     const k = 1 - z / G.Z;
     if (k <= 0) return false;
@@ -36,12 +37,12 @@ function makeWallProj(side) {
 
 function fillWall(field, t) {
   const { side, wNom, insetPx, pxW, pxH } = t;
-  const gw = pxW + 4, ppc = G.ppc, H = G.panelH;
-  const c = sideCoef(side), proj = makeWallProj(side);
+  const gw = pxW + 4, ppc = G.ppc, H = t.panelH !== undefined ? t.panelH : G.panelH;
+  const c = sideCoef(side, t.dPlane), proj = makeWallProj(side, t.dPlane);
   const sc = 1 / G.scale, cx0 = G.cx0, cy0 = G.cy0;
   const invkArr = new Float64Array(8), validArr = new Uint8Array(8);
   for (let q = 0; q < pxH; q++) {
-    const zc = H - (q + 0.5) / ppc;
+    const zc = Math.max(0, H - (q + 0.5) / ppc);
     let fh = 1, fv = 1;
     for (const gC of [-wNom / 2, 0, wNom / 2]) {
       const f = fp(proj, gC, zc);
@@ -50,7 +51,7 @@ function fillWall(field, t) {
     }
     const nx = subCount(fh, 4), ny = subCount(fv, 8);
     for (let sy = 0; sy < ny; sy++) {
-      const z = H - (q + (sy + 0.5) / ny) / ppc;
+      const z = Math.max(0, H - (q + (sy + 0.5) / ny) / ppc);
       const k = 1 - z / G.Z;
       validArr[sy] = k > 0 ? 1 : 0;
       invkArr[sy] = k > 0 ? sc / k : 0;
@@ -100,8 +101,11 @@ export function runTask(t) {
   if ((pxW + 4) * (pxH + 4) > MAX_CELLS) throw new Error('Panel ' + t.name + ' terlalu besar (' + pxW + '×' + pxH + ' px). Turunkan resolusi render.');
   const field = new Uint8Array((pxW + 4) * (pxH + 4));
   if (t.kind === 'alas') fillAlas(field, t); else fillWall(field, t);
+  let info;
+  if (t.kind !== 'alas' && t.bridge) info = tanganiPulau(field, pxW, pxH, { anchorRows: t.ovPx || 1, ppc: G.ppc, minAreaMm2: t.minAreaMm2, bridgeMm: t.bridgeMm });
+  const roofMm = (t.kind !== 'alas' && t.analyze) ? bentangAtapMaks(field, pxW, pxH, G.ppc) : undefined;
   const solid = countSolid(field, pxW, pxH);
-  const loops = fieldToLoops(field, pxW, pxH, G.ppc);
-  return { item: { name: t.name, pxW, pxH, loops, solid }, transfer: loops.map(l => l.buffer) };
+  const loops = fieldToLoops(field, pxW, pxH, G.ppc, t.epsMm !== undefined ? t.epsMm * G.ppc / 10 : undefined);
+  return { item: { name: t.name, slab: t.slab, pxW, pxH, loops, solid, info, roofMm }, transfer: loops.map(l => l.buffer) };
 }
 

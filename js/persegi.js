@@ -7,6 +7,7 @@ import { pangkasTinggiSeragam } from './core/trim.js';
 import { jalankanPool } from './core/pool.js';
 import { PdfDoc, PDF_PAGE_W, PDF_PAGE_H, tataLetakPotongan, gambarHalamanPotongan, gambarHalamanPetunjuk } from './core/pdf.js';
 import { RASIO_RADIUS } from './core/constants.js';
+import { initStl } from './persegi-stl.js';
 
 
 /* ============================================================
@@ -80,6 +81,7 @@ function loadFile(file) {
     img.onload = () => {
       loadedImage = img;
       document.getElementById('btnProses').disabled = false;
+      document.getElementById('btnStl').disabled = false;
       document.getElementById('thumbImg').src = e.target.result;
       document.getElementById('fname').textContent = file.name;
       document.getElementById('fmeta').textContent = `${img.naturalWidth}×${img.naturalHeight}px`;
@@ -360,3 +362,5 @@ async function exportPdfA4() {
     showToast('Gagal membuat PDF: ' + err.message, true);
   }
 }
+
+initStl({ getImage: () => loadedImage });
