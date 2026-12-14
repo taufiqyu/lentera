@@ -5,11 +5,15 @@ import { Mesh, basisRotZ, circlePts, rectPts, agrupaLoops, bersihkanLoop } from 
 
 export const STL_DEFAULT = {
   Z: 100,            // tinggi lampu dari dasar tutup
-  tPanel: 2.0, tPlate: 2.4, tLid: 2.4, hRuang: 21, tRim: 2.0,
+  tPanel: 2.0, tPlate: 2.4, tLid: 3.0, hRuang: 21, tRim: 2.0,
   poleOD: 8, poleID: 4, ledSeat: 5.5,
-  pilot: 2.5, clear: 3.4, bossD: 8,
+  pilot: 2.5, clear: 3.4, bossD: 8, cbD: 6.6, cbDepth: 1.8,   // counterbore kepala sekrup di sisi luar tutup
+  kabelW: 6, kabelH: 6,                                       // lebar & tinggi takik jalur kabel di rusuk
   sisi: 'Bawah',
-  batt: { d: 18.6, l: 65 }, module: { w: 17, l: 28 }, sw: { w: 13, h: 8 }, usb: { w: 9.6, h: 4.6 },
+  batt: { d: 18.6, l: 70 }, module: { w: 17, l: 28 }, sw: { w: 13, h: 8 }, usb: { w: 10, h: 4.6 },
+  battSlackL: 3, battSlackW: 2, modClear: 0.8,   // kelonggaran bay (mm)
+  pcbT: 1.2, connH: 3.3, rail: 2.0,               // PCB modul bertumpu pada rel setinggi 'rail'
+  pocket: { w: 14, h: 8.4, sisa: 0.8 },           // kantong luar untuk badan colokan USB-C; 'sisa' = tebal dinding yang disisakan
   ov: 0.4,           // tumpang-tindih dinding dengan alas (peleburan cangkang)
   slabs: 0,          // 0 = otomatis (≈ 0,4 mm per lapis)
   epsMm: 0.08, pad: 5,
@@ -53,12 +57,12 @@ export function susunRuang(P, d) {
   const tR = P.tRim, Wi = Wc - 2 * tR, Di = Dc - 2 * tR;
   const err = [], warn = [];
   const wallT = 1.6, modT = 1.2, bossR = P.bossD / 2;
-  const batIn = { L: P.batt.l + 1.5, W: P.batt.d + 1.0 };
+  const batIn = { L: P.batt.l + P.battSlackL, W: P.batt.d + P.battSlackW };
   const batOut = { L: batIn.L + 2 * wallT, W: batIn.W + 2 * wallT };
   const bcy = Di / 2 - 3 - batOut.W / 2;
   const bat = { x0: -batOut.L / 2, x1: batOut.L / 2, y0: bcy - batOut.W / 2, y1: bcy + batOut.W / 2 };
   const batInner = { x0: -batIn.L / 2, x1: batIn.L / 2, y0: bcy - batIn.W / 2, y1: bcy + batIn.W / 2 };
-  const modIn = { w: P.module.w + 0.6, l: P.module.l + 0.6 };
+  const modIn = { w: P.module.w + P.modClear, l: P.module.l + P.modClear };
   const mu = Wi / 4;
   const mod = { x0: mu - modIn.w / 2 - modT, x1: mu + modIn.w / 2 + modT, y0: -Di / 2, y1: -Di / 2 + 0.4 + modIn.l + modT };
   const su = -Wi / 4;
@@ -116,17 +120,47 @@ export function susunRuang(P, d) {
     for (const [a, b] of potong(-Di / 2 - 0.3, Di / 2 + 0.3, cuts)) B(u - rt / 2, a, u + rt / 2, b);
   }
 
-  // bukaan di dinding rim servis (selatan)
-  const gaps = [
-    { a: mu - P.usb.w / 2, b: mu + P.usb.w / 2, z0: 0.4, z1: 0.4 + P.usb.h, nama: 'USB-C' },
-    { a: su - P.sw.w / 2, b: su + P.sw.w / 2, z0: hc / 2 - P.sw.h / 2, z1: hc / 2 + P.sw.h / 2, nama: 'saklar' }
-  ].sort((p, q) => p.a - q.a);
-  for (const g of gaps) if (g.a < -Wi / 2 + 1 || g.b > Wi / 2 - 1) err.push(`Bukaan ${g.nama} keluar dari dinding servis.`);
+  // rel penopang PCB modul (modul tidak menempel/tertekan tutup; ada ruang 'rail' di bawah PCB)
+  const rails = [];
+  const xin0 = mu - modIn.w / 2, xin1 = mu + modIn.w / 2, ry0 = -Di / 2, ry1 = mod.y1 - modT;
+  rails.push([xin0 - 0.3, ry0, xin0 + 2, ry1, P.rail], [xin1 - 2, ry0, xin1 + 0.3, ry1, P.rail]);
+  const topModul = P.rail + P.pcbT + P.connH;
+  if (hc - topModul < 3) warn.push(`Ruang di atas modul hanya ${(hc - topModul).toFixed(1)} mm — naikkan tinggi ruang rangkaian.`);
+
+  // bukaan di dinding rim servis (selatan). Pusat konektor USB-C = di atas rel + PCB + setengah tinggi konektor.
+  const zc = P.rail + P.pcbT + P.connH / 2;
+  const pocketDepth = Math.max(0, tR - P.pocket.sisa);
+  const openings = [
+    { nama: 'USB-C', x0: mu - P.usb.w / 2, x1: mu + P.usb.w / 2, z0: zc - P.usb.h / 2, z1: zc + P.usb.h / 2,
+      kantong: pocketDepth >= 0.4 ? { x0: mu - P.pocket.w / 2, x1: mu + P.pocket.w / 2, z0: Math.max(0.6, zc - P.pocket.h / 2), z1: zc + P.pocket.h / 2 } : null },
+    { nama: 'saklar', x0: su - P.sw.w / 2, x1: su + P.sw.w / 2, z0: hc / 2 - P.sw.h / 2, z1: hc / 2 + P.sw.h / 2, kantong: null }
+  ];
+  for (const g of openings) {
+    const e = g.kantong || g;
+    if (e.x0 < -Wi / 2 + 1 || e.x1 > Wi / 2 - 1) err.push(`Bukaan ${g.nama} keluar dari dinding servis.`);
+    if (g.z0 < 0.6 || g.z1 > hc - 1) err.push(`Bukaan ${g.nama} keluar dari tinggi dinding (z ${g.z0.toFixed(1)}–${g.z1.toFixed(1)} mm).`);
+  }
+
+  // jalur kabel (rect kanonik): batang utama di utara modul, cabang ke lampu (tengah), saklar, dan celah baterai
+  const yp = mod.y1 + 3;
+  const bossInner = Math.min(...bossC.map(c => Math.abs(c[0]))) - bossR - 1;
+  const xb = Math.min(bat.x1 + 6, bossInner - 3);
+  const kw = P.kabelW / 2, kh = P.kabelH;
+  const routes = [
+    { x0: su - kw, x1: xb + kw, y0: yp - kw, y1: yp + kw, h: kh, nama: 'batang utama' },
+    { x0: -kw, x1: kw, y0: yp - kw, y1: cable.y0, h: kh, nama: 'lampu' },
+    { x0: su - kw, x1: su + kw, y0: swZone.y1, y1: yp + kw, h: kh, nama: 'saklar' },
+    { x0: xb - kw, x1: xb + kw, y0: yp - kw, y1: bcy + kw, h: kh, nama: 'baterai' },
+    { x0: bat.x1 - 1, x1: xb + kw, y0: bcy - kw, y1: bcy + kw, h: kh, nama: 'celah baterai' },
+    { x0: mu - 4, x1: mu + 4, y0: mod.y1 - modT - 1, y1: mod.y1 + 1, h: 9, nama: 'pad modul' }
+  ];
+  if (xb - kw <= bat.x1 - 1) warn.push('Kolom kabel baterai terlalu rapat dengan bay baterai.');
+  if (yp + kw >= bat.y0 - 1) err.push('Ruang rangkaian terlalu pendek untuk jalur kabel antara modul dan baterai.');
 
   // analisis bentang alas (jarak terjauh ke penopang terdekat, kisi 1 mm)
   const bentang = hitungBentang(Wi, Di, boxes, bossC, bossR);
   if (bentang > 50) warn.push(`Bentang alas tak tertopang ± ${bentang.toFixed(0)} mm (> 50 mm): risiko melorot saat dicetak.`);
-  return { Wi, Di, boxes, nBay, bossC, bossR, gaps, bat, mod, batInner, bentang, err, warn, hc };
+  return { Wi, Di, boxes, nBay, rails, routes, bossC, bossR, openings, pocketDepth, zc, topModul, bat, mod, batInner, bentang, err, warn, hc };
 }
 
 function hitungBentang(Wi, Di, boxes, bossC, bossR) {
@@ -155,15 +189,25 @@ function hitungBentang(Wi, Di, boxes, bossC, bossR) {
   return 2 * mx;
 }
 
-// ---------- cincin rim dengan celah di dinding selatan ----------
-function cincinPolys(Wc, Dc, tR, gaps) {
-  const x0 = -Wc / 2, x1 = Wc / 2, y0 = -Dc / 2, y1 = Dc / 2, xi0 = x0 + tR, xi1 = x1 - tR, yi0 = y0 + tR, yi1 = y1 - tR;
-  if (!gaps.length) return [{ outer: rectPts(x0, y0, x1, y1), holes: [rectPts(xi0, yi0, xi1, yi1)] }];
-  const g = gaps.slice().sort((p, q) => p.a - q.a);
-  const a1 = g[0].a, bN = g[g.length - 1].b;
-  const polys = [{ outer: [bN, y0, x1, y0, x1, y1, x0, y1, x0, y0, a1, y0, a1, yi0, xi0, yi0, xi0, yi1, xi1, yi1, xi1, yi0, bN, yi0], holes: [] }];
-  for (let i = 0; i + 1 < g.length; i++) polys.push({ outer: rectPts(g[i].b, y0, g[i + 1].a, yi0), holes: [] });
-  return polys;
+
+// Takik jalur kabel di dasar dinding/rusuk: rect rute harus memotong penuh ketebalan kotak
+function hitungTakik(b, routes) {
+  const dx = b[2] - b[0], dy = b[3] - b[1], axis = dx >= dy ? 'x' : 'y';
+  const s0 = axis === 'x' ? b[0] : b[1], s1 = axis === 'x' ? b[2] : b[3];
+  const out = [];
+  for (const r of routes) {
+    const cover = axis === 'x' ? (r.y0 <= b[1] + 1e-6 && r.y1 >= b[3] - 1e-6) : (r.x0 <= b[0] + 1e-6 && r.x1 >= b[2] - 1e-6);
+    if (!cover) continue;
+    let a = Math.max(axis === 'x' ? r.x0 : r.y0, s0 + 0.5), c = Math.min(axis === 'x' ? r.x1 : r.y1, s1 - 0.5);
+    if (c - a >= 1) out.push([a, c, r.h]);
+  }
+  out.sort((p, q) => p[0] - q[0]);
+  const merged = [];
+  for (const n of out) {
+    const last = merged[merged.length - 1];
+    if (last && n[0] <= last[1]) { last[1] = Math.max(last[1], n[1]); last[2] = Math.max(last[2], n[2]); } else merged.push(n.slice());
+  }
+  return { axis, notches: merged, s0, s1 };
 }
 
 const rotPt = (rot, x, y) => { const a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
@@ -208,15 +252,23 @@ export function bangunBadan(P, d, lay, items, meta, ppc, cut = 0) {
   m.begin('alas');
   m.addPolys([{ outer: rectPts(-Wc / 2, -Dc / 2, Wc / 2, Dc / 2), holes: [circlePts(0, 0, P.poleID / 2, 48)] }], hc, hc + tb, B);
 
-  // rim: lapis z mengikuti batas bukaan
-  const zs = new Set([0, hc + 0.4]);
-  for (const g of lay.gaps) { zs.add(g.z0); zs.add(g.z1); }
-  const zl = [...zs].sort((a, b) => a - b);
-  for (let i = 0; i + 1 < zl.length; i++) {
-    const za = zl[i], zb = zl[i + 1];
-    const aktif = lay.gaps.filter(g => g.z0 <= za + 1e-9 && g.z1 >= zb - 1e-9);
-    m.begin(`rim-${i}`);
-    m.addPolys(cincinPolys(Wc, Dc, P.tRim, aktif), za, zb, B);
+  // rim: dinding barat/timur/utara = kotak; dinding selatan = dua lapis (kantong luar + lubang tembus) agar bukaan bisa bertingkat
+  const tR = P.tRim, h2 = hc + 0.4, x0 = -Wc / 2, x1 = Wc / 2, y0 = -Dc / 2;
+  m.begin('rim-barat'); m.addBox(x0, y0, 0, x0 + tR, Dc / 2, h2, B);
+  m.begin('rim-timur'); m.addBox(x1 - tR, y0, 0, x1, Dc / 2, h2, B);
+  m.begin('rim-utara'); m.addBox(x0 + tR - 0.3, Dc / 2 - tR, 0, x1 - tR + 0.3, Dc / 2, h2, B);
+  const rv = (v) => { const a = d.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a); return [Math.round((v[0] * c - v[1] * sn) * 1e12) / 1e12, Math.round((v[0] * sn + v[1] * c) * 1e12) / 1e12, v[2]]; };
+  const BS = { o: [0, 0, 0], eu: rv([1, 0, 0]), ev: rv([0, 0, 1]), ew: rv([0, 1, 0]) };    // (u,v,w) = (x,z,y) kanonik
+  const rz = (e) => rectPts(e.x0, e.z0, e.x1, e.z1);
+  const dep = lay.pocketDepth >= 0.4 ? lay.pocketDepth : 0;
+  const luar = lay.openings.map(o => rz(o.kantong || o));
+  const dalam = lay.openings.map(o => rz(o));
+  const dinding = rectPts(x0, 0, x1, h2);
+  if (dep > 0) {
+    m.begin('rim-selatan-luar'); m.addPolys([{ outer: dinding, holes: luar }], y0, y0 + dep, BS);
+    m.begin('rim-selatan-dalam'); m.addPolys([{ outer: dinding, holes: dalam }], y0 + dep, y0 + tR, BS);
+  } else {
+    m.begin('rim-selatan'); m.addPolys([{ outer: dinding, holes: dalam }], y0, y0 + tR, BS);
   }
 
   // boss sekrup: tabung berlubang pilot (buta) + tutup pejal yang melebur ke alas
@@ -226,7 +278,21 @@ export function bangunBadan(P, d, lay, items, meta, ppc, cut = 0) {
   });
 
   // dinding penopang & rusuk
-  lay.boxes.forEach((b, i) => { m.begin(i < lay.nBay ? `bay-${i}` : `rusuk-${i}`); m.addBox(b[0], b[1], 0, b[2], b[3], hc + 0.4, B); });
+  let nTakik = 0;
+  lay.boxes.forEach((b, i) => {
+    m.begin(i < lay.nBay ? `bay-${i}` : `rusuk-${i}`);
+    const tk = hitungTakik(b, lay.routes);
+    if (!tk.notches.length) { m.addBox(b[0], b[1], 0, b[2], b[3], hc + 0.4, B); return; }
+    nTakik += tk.notches.length;
+    const pts = [tk.s0, 0];
+    for (const [a, c, h] of tk.notches) pts.push(a, 0, a, h, c, h, c, 0);
+    pts.push(tk.s1, 0, tk.s1, hc + 0.4, tk.s0, hc + 0.4);
+    const bs = tk.axis === 'x' ? { o: [0, 0, 0], eu: rv([1, 0, 0]), ev: rv([0, 0, 1]), ew: rv([0, 1, 0]) } : { o: [0, 0, 0], eu: rv([0, 1, 0]), ev: rv([0, 0, 1]), ew: rv([1, 0, 0]) };
+    const w0 = tk.axis === 'x' ? b[1] : b[0], w1 = tk.axis === 'x' ? b[3] : b[2];
+    m.addPolys([{ outer: pts, holes: [] }], w0, w1, bs);
+  });
+
+  lay.rails.forEach((r, i) => { m.begin(`rel-${i}`); m.addBox(r[0], r[1], 0, r[2], r[3], r[4], B); });
 
   // tiang lampu berlubang kabel
   const poleTop = zp + d.Zopt - P.ledSeat;
@@ -250,15 +316,59 @@ export function bangunBadan(P, d, lay, items, meta, ppc, cut = 0) {
     m.addPolys(polys, mt.w0 - (mt.slab > 0 ? 0.03 : 0), mt.w1 + (mt.slab < N - 1 ? 0.03 : 0), { o: [0, 0, 0], ...bs });
   });
   m.end();
-  return { mesh: m, poleTop, zTopWall };
+  return { mesh: m, poleTop, zTopWall, nTakik };
 }
 
 // ---------- tutup ----------
 export function bangunTutup(P, d, lay) {
   const m = new Mesh();
-  const holes = lay.bossC.map(([cx, cy]) => { const [x, y] = rotPt(d.rot, cx, cy); return circlePts(x, y, P.clear / 2, 32); });
-  m.begin('tutup');
-  m.addPolys([{ outer: rectPts(-d.X / 2, -d.Y / 2, d.X / 2, d.Y / 2), holes }], 0, P.tLid);
+  const pos = lay.bossC.map(([cx, cy]) => rotPt(d.rot, cx, cy));
+  const outer = rectPts(-d.X / 2, -d.Y / 2, d.X / 2, d.Y / 2);
+  const cbDepth = Math.min(P.cbDepth, P.tLid - 0.8);
+  if (cbDepth >= 0.6 && P.cbD > P.clear + 0.4) {
+    m.begin('tutup-counterbore'); m.addPolys([{ outer, holes: pos.map(([x, y]) => circlePts(x, y, P.cbD / 2, 32)) }], 0, cbDepth);
+    m.begin('tutup-badan'); m.addPolys([{ outer, holes: pos.map(([x, y]) => circlePts(x, y, P.clear / 2, 32)) }], cbDepth, P.tLid);
+  } else {
+    m.begin('tutup'); m.addPolys([{ outer, holes: pos.map(([x, y]) => circlePts(x, y, P.clear / 2, 32)) }], 0, P.tLid);
+  }
   m.end();
   return m;
+}
+
+// ---------- laporan teks ----------
+export function buatLaporan({ P, d, lay, aB, aL, tinggiDinding, poleTop, pulau, atap, nTakik, warn, ppc, cut, Xcm, Ycm }) {
+  const rho = 1.24;   // PLA, g/cm3
+  const vB = aB.volume / 1000, vL = aL.volume / 1000;
+  const f = (x, n = 1) => Number(x).toFixed(n);
+  const L = [];
+  L.push('SHADOW ART — LAPORAN CETAK 3D (persegi)');
+  L.push(`Dibuat: ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`);
+  L.push('');
+  L.push('[Dimensi]');
+  L.push(`Kotak luar: ${f(d.X, 0)} × ${f(d.Y, 0)} mm | Z total dari dasar tutup: ${f(P.Z, 1)} mm | Z optik (lampu di atas alas): ${f(d.Zopt, 1)} mm`);
+  L.push(`Tutup ${P.tLid} + ruang ${P.hRuang} + alas ${P.tPlate} = ${f(d.chassisH, 1)} mm | tebal panel ${P.tPanel} mm (${d.slabs} lapis) | rim ${P.tRim} mm`);
+  L.push(`Tinggi dinding ${f(tinggiDinding, 1)} mm (batas rumus ${f(d.Hform, 1)} mm${cut > 0 ? ', dipangkas' : ''}) | ujung tiang ${f(poleTop - d.zPlateTop, 1)} mm di atas alas, LED ${P.ledSeat} mm di atasnya`);
+  L.push('');
+  L.push('[Berkas]');
+  L.push(`Badan: ${aB.tris} segitiga, ${aB.shells.length} cangkang, ${f(aB.bbox.x1 - aB.bbox.x0, 1)} × ${f(aB.bbox.y1 - aB.bbox.y0, 1)} × ${f(aB.bbox.z1 - aB.bbox.z0, 1)} mm, volume ${f(vB, 1)} cm3, watertight: ${aB.watertight ? 'ya' : 'TIDAK'}`);
+  L.push(`Tutup: ${aL.tris} segitiga, ${f(aL.bbox.x1 - aL.bbox.x0, 1)} × ${f(aL.bbox.y1 - aL.bbox.y0, 1)} × ${f(aL.bbox.z1 - aL.bbox.z0, 1)} mm, volume ${f(vL, 1)} cm3, watertight: ${aL.watertight ? 'ya' : 'TIDAK'}`);
+  L.push(`Massa jika padat penuh (PLA ${rho} g/cm3): badan ${f(vB * rho, 0)} g + tutup ${f(vL * rho, 0)} g = ${f((vB + vL) * rho, 0)} g.`);
+  L.push('Dinding tipis (1,2–3 mm) hampir seluruhnya terisi perimeter, jadi massa cetak kira-kira 80–100% dari angka di atas (tergantung slicer; ini perkiraan kasar).');
+  L.push('Volume dihitung dari jumlah cangkang yang bersentuhan/bertumpuk, sehingga sedikit melebihi volume gabungan sebenarnya.');
+  L.push('');
+  L.push('[Komponen]');
+  L.push(`Baterai 18650 ${P.batt.l} × Ø${P.batt.d} mm: bay dalam ${f(lay.batInner.x1 - lay.batInner.x0, 1)} × ${f(lay.batInner.y1 - lay.batInner.y0, 1)} mm (longgar +${P.battSlackL} / +${P.battSlackW} mm), celah kabel 8 mm di dinding timur bay.`);
+  L.push(`Modul ${P.module.l} × ${P.module.w} mm bertumpu pada rel ${P.rail} mm; ruang di atas modul ${f(P.hRuang - lay.topModul, 1)} mm; kelonggaran ${P.modClear} mm.`);
+  const usb = lay.openings[0], sw = lay.openings[1];
+  L.push(`USB-C: lubang ${f(usb.x1 - usb.x0, 1)} × ${f(usb.z1 - usb.z0, 1)} mm, z ${f(usb.z0, 1)}–${f(usb.z1, 1)} mm dari lantai ruang${usb.kantong ? `; kantong colokan ${f(usb.kantong.x1 - usb.kantong.x0, 0)} × ${f(usb.kantong.z1 - usb.kantong.z0, 1)} mm sedalam ${f(lay.pocketDepth, 1)} mm` : ''}.`);
+  L.push(`Saklar: lubang ${f(sw.x1 - sw.x0, 1)} × ${f(sw.z1 - sw.z0, 1)} mm.`);
+  L.push(`Sekrup: lubang pilot Ø${P.pilot} mm di boss (buta, tanpa ulir), lubang Ø${P.clear} mm di tutup, counterbore Ø${P.cbD} × ${f(Math.min(P.cbDepth, P.tLid - 0.8), 1)} mm.`);
+  L.push(`Jalur kabel: ${lay.routes.length} rute (lebar ${P.kabelW} mm, takik setinggi ${P.kabelH} mm di dasar rusuk, ${nTakik} takik): lampu (lubang tiang) – batang utama – saklar – modul – celah baterai.`);
+  L.push('');
+  L.push('[Analisis]');
+  L.push(`Pulau pejal: ${pulau.f} ditemukan, ${pulau.j} dijembatani (1,2 mm), ${pulau.b} dibuang, ${pulau.g} gagal.`);
+  L.push(`Bentang atap lubang terpanjang: ${f(atap, 1)} mm | bentang alas di atas ruang rangkaian: ${f(lay.bentang, 0)} mm | resolusi dinding: ${ppc} px/cm.`);
+  L.push('Orientasi cetak badan: sisi bawah rim di bed. Tutup: sisi counterbore di bed.');
+  if (warn.length) { L.push(''); L.push('[Peringatan]'); warn.forEach(w => L.push('- ' + w)); }
+  return L.join('\n') + '\n';
 }

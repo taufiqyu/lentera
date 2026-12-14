@@ -23,7 +23,7 @@ function bangun(over = {}, Xcm = 12, Ycm = 16, ppc = 60) {
 
 test('turunkan: Z optik dan tinggi dinding masuk akal', () => {
   const d = turunkan(STL_DEFAULT, 12, 16);
-  assert.ok(Math.abs(d.Zopt - (100 - 25.8)) < 1e-9);
+  assert.ok(Math.abs(d.Zopt - (100 - (STL_DEFAULT.tLid + STL_DEFAULT.hRuang + STL_DEFAULT.tPlate))) < 1e-9);
   assert.equal(d.err.length, 0);
   assert.ok(d.Hform > 40 && d.Hform < 70);
   assert.ok(d.seatMin <= STL_DEFAULT.ledSeat, 'tiang tidak boleh menghalangi sinar');
@@ -98,4 +98,43 @@ test('pulau yang tidak punya komponen berjangkar dihubungkan ke dasar (tiang pen
   let kolom = -1;
   for (let x = 20; x < 100; x++) if (f[(H - 1 + 2) * (W + 4) + x + 2] >= 128) { kolom = x; break; }
   assert.ok(kolom >= 0);
+});
+
+test('jalur kabel: rute ada, rusuk bertakik, semua cangkang tetap watertight', () => {
+  const o = bangun();
+  assert.deepEqual(o.lay.err, []);
+  assert.ok(o.lay.routes.length >= 5);
+  assert.ok(o.body.nTakik >= 3, 'takik ' + o.body.nTakik);
+  const a = analisisMesh(o.body.mesh);
+  assert.deepEqual(a.shells.filter(s => s.terbuka > 0 || !(s.volume > 0)).map(s => s.label), []);
+});
+
+test('USB-C: tepi bawah lubang ≥ 2 mm di atas lantai, kantong colokan ada, modul tidak tertekan', () => {
+  const o = bangun();
+  const usb = o.lay.openings[0];
+  assert.ok(usb.z0 >= 2.0, 'z0=' + usb.z0);
+  assert.ok(usb.kantong && usb.kantong.z1 - usb.kantong.z0 > 7 && o.lay.pocketDepth >= 1);
+  assert.ok(o.P.hRuang - o.lay.topModul >= 10, 'ruang di atas modul');
+  assert.deepEqual(o.lay.warn.filter(w => /atas modul/.test(w)), []);
+});
+
+test('bay baterai longgar: ≥ +3 mm panjang, +2 mm lebar', () => {
+  const o = bangun();
+  const L = o.lay.batInner.x1 - o.lay.batInner.x0, W = o.lay.batInner.y1 - o.lay.batInner.y0;
+  assert.ok(L >= o.P.batt.l + 3 - 1e-9 && W >= o.P.batt.d + 2 - 1e-9);
+});
+
+test('tutup: counterbore + 4 lubang, watertight, tebal sesuai', () => {
+  const o = bangun();
+  const a = analisisMesh(o.lid);
+  assert.ok(a.watertight);
+  assert.equal(a.shells.length, 2);
+  assert.ok(Math.abs((a.bbox.z1 - a.bbox.z0) - o.P.tLid) < 1e-6);
+});
+
+test('header STL berisi ASCII saja dan ≤ 80 byte', () => {
+  const o = bangun();
+  const u8 = toStl(o.lid, 'SHADOW-ART tutup — 120x160 µ');
+  const head = u8.slice(0, 80);
+  assert.ok(head.every(b => b === 0 || (b >= 0x20 && b < 0x7f)));
 });

@@ -120,7 +120,7 @@ export function toStl(mesh, nama = 'shadow-art') {
   const n = mesh.triCount, t = mesh.t;
   const buf = new ArrayBuffer(84 + 50 * n);
   const dv = new DataView(buf);
-  const head = new TextEncoder().encode(('STL biner — ' + nama).slice(0, 79));
+  const head = new TextEncoder().encode(String(nama).replace(/[^\x20-\x7e]/g, '?').slice(0, 79));
   new Uint8Array(buf, 0, 80).set(head);
   dv.setUint32(80, n, true);
   let off = 84;
