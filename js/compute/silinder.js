@@ -2,10 +2,12 @@
 import { subCount } from '../core/sampler.js';
 import { sampleBilinear, footprint } from '../core/sampler.js';
 import { MAX_CELLS, countSolid, fieldToLoops } from '../core/tracer.js';
+import { tanganiPulau, bentangAtapMaks } from '../core/islands.js';
+import * as dinding from './persegi.js';
 
 let G = null;     // konfigurasi (dari thread utama)
 let LUM = null;   // Uint8Array gambar sumber
-export function init(cfg, lum) { G = cfg; LUM = lum; }
+export function init(cfg, lum) { G = cfg; LUM = lum; dinding.init(cfg, lum); }
 const sample = (fx, fy) => sampleBilinear(LUM, G.w, G.h, fx, fy);
 const fp = (proj, g, z) => footprint(proj, g, z, G.ppc);
 
@@ -98,12 +100,15 @@ function fillAlas(field, t) {
 }
 
 export function runTask(t) {
+  if (t.kind === 'facet') return dinding.runTask({ ...t, kind: 'wall' });   // sisi datar poligon: optik dinding yang sama dengan persegi
   const { pxW, pxH } = t;
   if ((pxW + 4) * (pxH + 4) > MAX_CELLS) throw new Error((t.kind === 'alas' ? 'Alas' : 'Segmen ' + t.index) + ' terlalu besar (' + pxW + '×' + pxH + ' px). Tambah jumlah segmen atau turunkan resolusi.');
   const field = new Uint8Array((pxW + 4) * (pxH + 4));
   if (t.kind === 'alas') fillAlas(field, t); else fillSeg(field, t);
+  let info, roofMm;
+  if (t.analyzeGlobal) { info = tanganiPulau(field, pxW, pxH, { anchorRows: 1, ppc: G.ppc, wrapX: true, dryRun: true }); roofMm = bentangAtapMaks(field, pxW, pxH, G.ppc); }
   const solid = countSolid(field, pxW, pxH);
-  const loops = fieldToLoops(field, pxW, pxH, G.ppc);
-  return { item: { index: t.index, kind: t.kind || 'seg', pxW, pxH, loops, solid }, transfer: loops.map(l => l.buffer) };
+  const loops = t.analyzeGlobal ? [] : fieldToLoops(field, pxW, pxH, G.ppc);
+  return { item: { index: t.index, kind: t.kind || 'seg', pxW, pxH, loops, solid, info, roofMm }, transfer: loops.map(l => l.buffer) };
 }
 

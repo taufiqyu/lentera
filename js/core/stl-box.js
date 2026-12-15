@@ -163,13 +163,14 @@ export function susunRuang(P, d) {
   return { Wi, Di, boxes, nBay, rails, routes, bossC, bossR, openings, pocketDepth, zc, topModul, bat, mod, batInner, bentang, err, warn, hc };
 }
 
-function hitungBentang(Wi, Di, boxes, bossC, bossR) {
+export function hitungBentang(Wi, Di, boxes, bossC, bossR, inside = null) {
   const nx = Math.ceil(Wi), ny = Math.ceil(Di);
   const occ = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = -Wi / 2 + i + 0.5, y = -Di / 2 + j + 0.5;
     let o = 0;
-    for (const b of boxes) if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) { o = 1; break; }
+    if (inside && !inside(x, y)) o = 1;           // di luar lingkaran = rim (penopang)
+    if (!o) for (const b of boxes) if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) { o = 1; break; }
     if (!o) for (const c of bossC) if (Math.hypot(x - c[0], y - c[1]) <= bossR) { o = 1; break; }
     occ[j * nx + i] = o;
   }
@@ -191,7 +192,7 @@ function hitungBentang(Wi, Di, boxes, bossC, bossR) {
 
 
 // Takik jalur kabel di dasar dinding/rusuk: rect rute harus memotong penuh ketebalan kotak
-function hitungTakik(b, routes) {
+export function hitungTakik(b, routes) {
   const dx = b[2] - b[0], dy = b[3] - b[1], axis = dx >= dy ? 'x' : 'y';
   const s0 = axis === 'x' ? b[0] : b[1], s1 = axis === 'x' ? b[2] : b[3];
   const out = [];

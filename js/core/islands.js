@@ -3,7 +3,7 @@
 
 const ARAH = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
-export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 = 1.0, bridgeMm = 1.2 }) {
+export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 = 1.0, bridgeMm = 1.2, anchorCols = false, wrapX = false, dryRun = false }) {
   const gw = pxW + 4, N = pxW * pxH;
   const at = (p, q) => (q + 2) * gw + (p + 2);
   const label = new Int32Array(N).fill(-1);
@@ -19,8 +19,9 @@ export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 
     while (head < tail) {
       const c = queue[head++], cq = (c / pxW) | 0, cp = c - cq * pxW;
       if (cq >= pxH - anchorRows) anchored = true;
-      if (cp > 0) { const n = c - 1; if (label[n] < 0 && field[at(cp - 1, cq)] >= 128) { label[n] = id; queue[tail++] = n; } }
-      if (cp < pxW - 1) { const n = c + 1; if (label[n] < 0 && field[at(cp + 1, cq)] >= 128) { label[n] = id; queue[tail++] = n; } }
+      if (anchorCols && (cp === 0 || cp === pxW - 1)) anchored = true;
+      { const pl = cp > 0 ? cp - 1 : (wrapX ? pxW - 1 : -1); if (pl >= 0) { const n = cq * pxW + pl; if (label[n] < 0 && field[at(pl, cq)] >= 128) { label[n] = id; queue[tail++] = n; } } }
+      { const pr = cp < pxW - 1 ? cp + 1 : (wrapX ? 0 : -1); if (pr >= 0) { const n = cq * pxW + pr; if (label[n] < 0 && field[at(pr, cq)] >= 128) { label[n] = id; queue[tail++] = n; } } }
       if (cq > 0) { const n = c - pxW; if (label[n] < 0 && field[at(cp, cq - 1)] >= 128) { label[n] = id; queue[tail++] = n; } }
       if (cq < pxH - 1) { const n = c + pxW; if (label[n] < 0 && field[at(cp, cq + 1)] >= 128) { label[n] = id; queue[tail++] = n; } }
     }
@@ -29,7 +30,7 @@ export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 
   const stat = { ditemukan: 0, dijembatani: 0, dibuang: 0, gagal: 0 };
   const islands = comps.map((c, i) => ({ c, i })).filter(o => !o.c.anchored).sort((a, b) => b.c.size - a.c.size);
   stat.ditemukan = islands.length;
-  if (!islands.length) return stat;
+  if (!islands.length || dryRun) return stat;
   const vis = new Int32Array(N), par = new Int32Array(N);
   let stamp = 0;
   const r = Math.max(1, Math.round(bridgeMm * ppc / 10 / 2));

@@ -311,6 +311,30 @@
             Unduh PDF A4 Landscape (Skala 1:1)
           </button>
         </div>
+
+        <div class="panel-label" style="margin-top:26px;"><span class="step-num">05</span>Ekspor 3D (STL)</div>
+        <div class="meta-line" style="margin:0 0 10px;">Satu file badan terpadu (alas, dinding poligon-N berlapis dengan lubang searah sinar, tiang lampu berlubang kabel, ruang rangkaian bersekat untuk 18650 + TP4056 Type-C + saklar 13×8) dan satu file tutup. Diameter dari kolom di atas; USB-C dan saklar di sisi selatan.</div>
+        <div class="field"><label>Z total — dari dasar tutup <span class="unit">mm</span></label><input type="number" id="stlZ" value="100" step="1" /></div>
+        <details style="margin-top:10px;"><summary style="cursor:pointer;font-size:13px;">Parameter lanjutan (sudah terisi default)</summary>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+            <div class="field"><label>Tebal panel <span class="unit">mm</span></label><input type="number" id="stlTPanel" value="2" step="0.1" /></div><div class="field"><label>Tebal alas <span class="unit">mm</span></label><input type="number" id="stlTPlate" value="2.4" step="0.1" /></div>
+            <div class="field"><label>Tebal tutup <span class="unit">mm</span></label><input type="number" id="stlTLid" value="2.4" step="0.1" /></div><div class="field"><label>Tinggi ruang rangkaian <span class="unit">mm</span></label><input type="number" id="stlRuang" value="21" step="0.5" /></div>
+            <div class="field"><label>Tebal dinding rim <span class="unit">mm</span></label><input type="number" id="stlRim" value="2" step="0.1" /></div><div class="field"><label>Diameter boss sekrup <span class="unit">mm</span></label><input type="number" id="stlBoss" value="8" step="0.5" /></div>
+            <div class="field"><label>Tiang Ø luar <span class="unit">mm</span></label><input type="number" id="stlPoleOD" value="8" step="0.5" /></div><div class="field"><label>Tiang Ø lubang kabel <span class="unit">mm</span></label><input type="number" id="stlPoleID" value="4" step="0.5" /></div>
+            <div class="field"><label>Baterai 18650: panjang <span class="unit">mm</span></label><input type="number" id="stlBattL" value="70" step="0.5" /></div><div class="field"><label>Baterai 18650: diameter <span class="unit">mm</span></label><input type="number" id="stlBattD" value="18.6" step="0.1" /></div><div class="field"><label>Modul TP4056: panjang <span class="unit">mm</span></label><input type="number" id="stlModL" value="28" step="0.5" /></div><div class="field"><label>Modul TP4056: lebar <span class="unit">mm</span></label><input type="number" id="stlModW" value="17" step="0.5" /></div><div class="field"><label>Lubang saklar: lebar <span class="unit">mm</span></label><input type="number" id="stlSwW" value="13" step="0.5" /></div><div class="field"><label>Lubang saklar: tinggi <span class="unit">mm</span></label><input type="number" id="stlSwH" value="8" step="0.5" /></div>
+            <div class="field"><label>LED di atas ujung tiang <span class="unit">mm</span></label><input type="number" id="stlSeat" value="5.5" step="0.5" /></div><div class="field"><label>Lubang pilot sekrup <span class="unit">mm</span></label><input type="number" id="stlPilot" value="2.5" step="0.1" /></div>
+            <div class="field"><label>Lubang sekrup di tutup <span class="unit">mm</span></label><input type="number" id="stlClear" value="3.4" step="0.1" /></div><div></div>
+            <div class="field"><label>Bed X <span class="unit">mm</span></label><input type="number" id="stlBedX" value="220" step="1" /></div><div class="field"><label>Bed Y <span class="unit">mm</span></label><input type="number" id="stlBedY" value="220" step="1" /></div>
+            <div class="field"><label>Tinggi maks bed <span class="unit">mm</span></label><input type="number" id="stlBedZ" value="250" step="1" /></div>
+          </div>
+        </details>
+        <button type="button" class="btn-render" id="btnStl" disabled style="margin-top:14px;">🧊 Ekspor STL (badan + tutup)</button>
+        <div class="meta-line" id="stlInfo" style="margin-top:12px;"></div>
+        <div class="export-bar" id="stlDl" style="display:none;">
+          <button type="button" class="btn-export highlight" id="btnStlBadan">⬇ Badan (.stl)</button>
+          <button type="button" class="btn-export highlight" id="btnStlTutup">⬇ Tutup (.stl)</button>
+          <button type="button" class="btn-export" id="btnStlLaporan">⬇ Laporan (.txt)</button>
+        </div>
         <div class="meta-line" style="margin-top:8px;">PDF dicetak dalam satuan cm sebenarnya, orientasi landscape, dipecah otomatis jadi beberapa lembar berurutan jika satu segmen masih lebih lebar dari satu halaman A4. Kotak kalibrasi 5×5cm ada di halaman pertama.</div>
       </div>
 

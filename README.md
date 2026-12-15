@@ -9,7 +9,8 @@ Situs statis, tanpa build step. Deploy ke Vercel apa adanya (root proyek = folde
 - `js/workers/` — pembungkus tipis module worker
 - `js/core/` — kode bersama: `tracer` (marching squares subpiksel), `sampler`, `pdf` (PDF vektor),
   `zip`, `png`, `pool` (worker paralel), `trim` (pangkas tinggi), `draw`, `image`, `util`
-- `js/persegi-stl.js` — UI ekspor STL (badan + tutup) untuk persegi
+- `js/persegi-stl.js`, `js/silinder-stl.js` — UI ekspor STL (badan + tutup + laporan) untuk persegi dan silinder
+- `js/core/stl-tabung.js` — STL silinder: poligon-N, ruang rangkaian dalam cakram, dinding sisi-datar berlapis; `stl-ui.js` — nilai bawaan & pembacaan parameter bersama
 - `js/core/` juga memuat: `triangulate` (poligon berlubang), `mesh` (ekstrusi, STL biner, uji watertight),
   `islands` (pulau pejal + jembatan, bentang atap), `stl-box` (parameter, ruang rangkaian, badan, tutup)
 - `tests/` — tes golden, mesh, dan STL (Node) + fixture sintetis
@@ -26,8 +27,12 @@ lalu buka http://localhost:8123/persegi.html
     npm test                      # atau: node --test tests/*.test.mjs
     UPDATE_GOLDEN=1 npm test      # hanya bila perubahan hasil memang disengaja
 
-## Ekspor STL (persegi)
+## Ekspor STL (persegi & silinder)
 Badan terpadu: alas, rim bersekat (18650, TP4056 Type-C, saklar 13×8), boss sekrup, tiang berlubang kabel,
 dan 4 dinding pola dibuat berlapis (lubang searah sinar). Tutup terpisah. Satuan mm, STL biner.
+Termasuk: bay baterai longgar, rel penopang PCB modul, lubang USB-C bertingkat (kantong colokan), takik jalur kabel di dasar rusuk, counterbore sekrup di tutup, dan laporan teks (.txt).
 Setiap benda adalah cangkang tertutup yang bersentuhan/bertumpuk; slicer menggabungkannya.
 Uji watertight dijalankan per cangkang di UI dan di `npm test`. Periksa dulu di slicer sebelum mencetak.
+
+Silinder: dinding dibuat poligon-N (N otomatis, sagitta ≤ 0,08 mm); tiap sisi datar memakai optik dinding yang sama dengan persegi.
+Pita melingkar yang melayang tidak dijembatani otomatis (hanya diperingatkan lewat analisis keliling penuh).

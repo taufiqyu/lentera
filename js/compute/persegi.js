@@ -23,6 +23,23 @@ function sideCoef(side, dOv) {
   }
 }
 
+// Dinding datar menghadap sudut phi (normal ke luar), titik = d·n + u·t, t = tangen CCW
+function angleCoef(phi, d) {
+  const c = Math.cos(phi), s = Math.sin(phi);
+  return { cxg: -s, cxc: d * c, cyg: -c, cyc: -d * s };
+}
+
+function makeProjFromCoef(c) {
+  return function (g, z, out) {
+    const k = 1 - z / G.Z;
+    if (k <= 0) return false;
+    const s = 1 / (k * G.scale);
+    out[0] = G.cx0 + (c.cxg * g + c.cxc) * s;
+    out[1] = G.cy0 + (c.cyg * g + c.cyc) * s;
+    return true;
+  };
+}
+
 function makeWallProj(side, dOv) {
   const c = sideCoef(side, dOv);
   return function (g, z, out) {
@@ -38,7 +55,8 @@ function makeWallProj(side, dOv) {
 function fillWall(field, t) {
   const { side, wNom, insetPx, pxW, pxH } = t;
   const gw = pxW + 4, ppc = G.ppc, H = t.panelH !== undefined ? t.panelH : G.panelH;
-  const c = sideCoef(side, t.dPlane), proj = makeWallProj(side, t.dPlane);
+  const c = t.phi !== undefined ? angleCoef(t.phi, t.dPlane) : sideCoef(side, t.dPlane);
+  const proj = t.phi !== undefined ? makeProjFromCoef(c) : makeWallProj(side, t.dPlane);
   const sc = 1 / G.scale, cx0 = G.cx0, cy0 = G.cy0;
   const invkArr = new Float64Array(8), validArr = new Uint8Array(8);
   for (let q = 0; q < pxH; q++) {
@@ -102,7 +120,7 @@ export function runTask(t) {
   const field = new Uint8Array((pxW + 4) * (pxH + 4));
   if (t.kind === 'alas') fillAlas(field, t); else fillWall(field, t);
   let info;
-  if (t.kind !== 'alas' && t.bridge) info = tanganiPulau(field, pxW, pxH, { anchorRows: t.ovPx || 1, ppc: G.ppc, minAreaMm2: t.minAreaMm2, bridgeMm: t.bridgeMm });
+  if (t.kind !== 'alas' && t.bridge) info = tanganiPulau(field, pxW, pxH, { anchorRows: t.ovPx || 1, ppc: G.ppc, minAreaMm2: t.minAreaMm2, bridgeMm: t.bridgeMm, anchorCols: !!t.anchorCols });
   const roofMm = (t.kind !== 'alas' && t.analyze) ? bentangAtapMaks(field, pxW, pxH, G.ppc) : undefined;
   const solid = countSolid(field, pxW, pxH);
   const loops = fieldToLoops(field, pxW, pxH, G.ppc, t.epsMm !== undefined ? t.epsMm * G.ppc / 10 : undefined);
