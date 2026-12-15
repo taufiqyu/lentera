@@ -106,7 +106,14 @@ export function runTask(t) {
   const field = new Uint8Array((pxW + 4) * (pxH + 4));
   if (t.kind === 'alas') fillAlas(field, t); else fillSeg(field, t);
   let info, roofMm;
-  if (t.analyzeGlobal) { info = tanganiPulau(field, pxW, pxH, { anchorRows: 1, ppc: G.ppc, wrapX: true, dryRun: true }); roofMm = bentangAtapMaks(field, pxW, pxH, G.ppc); }
+  if (t.analyzeGlobal) {
+    roofMm = bentangAtapMaks(field, pxW, pxH, G.ppc);                          // sebelum penopang ditambahkan
+    info = tanganiPulau(field, pxW, pxH, { anchorRows: 1, ppc: G.ppc, wrapX: true, dryRun: !t.buatJembatan, collectPaths: !!t.buatJembatan, minAreaMm2: 1.0, bridgeMm: 1.2 });
+    if (info.paths) {                                                           // piksel kasar → (sudut rad, z cm)
+      info.jembatan = info.paths.map(pl => pl.map(([p, q]) => [(p + 0.5) / pxW * 2 * Math.PI, G.panelH - (q + 0.5) / G.ppc]));
+      delete info.paths;
+    }
+  }
   const solid = countSolid(field, pxW, pxH);
   const loops = t.analyzeGlobal ? [] : fieldToLoops(field, pxW, pxH, G.ppc);
   return { item: { index: t.index, kind: t.kind || 'seg', pxW, pxH, loops, solid, info, roofMm }, transfer: loops.map(l => l.buffer) };

@@ -114,11 +114,32 @@ function fillAlas(field, t) {
   }
 }
 
+
+// Gambar penopang global (titik (sudut, z)) ke medan sisi datar: u = d·tan(θ−φ)
+function capJembatan(field, t) {
+  const { pxW, pxH, phi, dPlane } = t, gw = pxW + 4, ppc = G.ppc, H = t.panelH !== undefined ? t.panelH : G.panelH;
+  const r = Math.max(1, Math.round((t.bridgeMm || 1.2) * ppc / 10 / 2));
+  for (const [th, z] of t.bridgePts) {
+    let dl = th - phi; dl = Math.atan2(Math.sin(dl), Math.cos(dl));
+    if (Math.abs(dl) > 1.4) continue;
+    const u = dPlane * Math.tan(dl);
+    const cp = Math.round((u + t.wNom / 2) * ppc - 0.5), cq = Math.round((H - z) * ppc - 0.5);
+    if (cp < -r || cp > pxW + r || cq < -r || cq > pxH + r) continue;
+    for (let dq = -r; dq <= r; dq++) for (let dp = -r; dp <= r; dp++) {
+      if (dp * dp + dq * dq > r * r) continue;
+      const p = cp + dp, q = cq + dq;
+      if (p < 0 || q < 0 || p >= pxW || q >= pxH) continue;
+      field[(q + 2) * gw + p + 2] = 255;
+    }
+  }
+}
+
 export function runTask(t) {
   const { pxW, pxH } = t;
   if ((pxW + 4) * (pxH + 4) > MAX_CELLS) throw new Error('Panel ' + t.name + ' terlalu besar (' + pxW + '×' + pxH + ' px). Turunkan resolusi render.');
   const field = new Uint8Array((pxW + 4) * (pxH + 4));
   if (t.kind === 'alas') fillAlas(field, t); else fillWall(field, t);
+  if (t.bridgePts && t.bridgePts.length && t.phi !== undefined) capJembatan(field, t);
   let info;
   if (t.kind !== 'alas' && t.bridge) info = tanganiPulau(field, pxW, pxH, { anchorRows: t.ovPx || 1, ppc: G.ppc, minAreaMm2: t.minAreaMm2, bridgeMm: t.bridgeMm, anchorCols: !!t.anchorCols });
   const roofMm = (t.kind !== 'alas' && t.analyze) ? bentangAtapMaks(field, pxW, pxH, G.ppc) : undefined;

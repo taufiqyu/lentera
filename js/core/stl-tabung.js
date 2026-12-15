@@ -164,9 +164,10 @@ export function rencanaDindingBulat(P, d, ppc, src) {
     radius: d.aIn / 10, circ: TAU * d.aIn / 10, totalPx: Math.round(TAU * d.aIn / 10 * ppc) };
   const tasks = [], meta = [], Ns = d.slabs, t = P.tPanel;
   const pxH = Math.round((d.Hform + P.ov) / 10 * ppc), ovPx = Math.ceil(P.ov / 10 * ppc) + 1;
-  const pxW = Math.max(1, Math.round(d.wF / 10 * ppc));
+  // lebar piksel dibulatkan ke atas + tumpang-tindih 0,2 mm per sisi agar tidak ada retakan di sambungan antar-sisi
+  const pxW = Math.max(1, Math.ceil((d.wF + 0.4) / 10 * ppc)), wCm = pxW / ppc;
   for (let k = 0; k < d.N; k++) for (let i = 0; i < Ns; i++) {
-    tasks.push({ kind: 'facet', name: 'f' + k, slab: i, facet: k, phi: TAU * k / d.N, wNom: d.wF / 10, dPlane: (d.aIn + (i + 0.5) * t / Ns) / 10, insetPx: 0, pxW, pxH,
+    tasks.push({ kind: 'facet', name: 'f' + k, slab: i, facet: k, phi: TAU * k / d.N, wNom: wCm, dPlane: (d.aIn + (i + 0.5) * t / Ns) / 10, insetPx: 0, pxW, pxH,
       panelH: d.Hform / 10, ovPx, bridge: true, anchorCols: true, minAreaMm2: 1.0, bridgeMm: 1.2, epsMm: P.epsMm });
     meta.push({ facet: k, slab: i, phi: TAU * k / d.N, w0: d.aIn + i * t / Ns, w1: d.aIn + (i + 1) * t / Ns });
   }
@@ -174,11 +175,31 @@ export function rencanaDindingBulat(P, d, ppc, src) {
 }
 
 // analisis global (peta terbuka seluruh keliling, resolusi kasar) untuk pulau melingkar & bentang atap
+// jembatan global: polilini (θ, z cm) → titik rapat (≤ 0,4 mm) lalu dibagikan ke facet yang dilewati
+export function titikJembatan(polilines, rMm, zStepMm = 0.4) {
+  const pts = [];
+  for (const pl of polilines) {
+    for (let i = 0; i + 1 < pl.length; i++) {
+      let dth = pl[i + 1][0] - pl[i][0]; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+      const len = Math.hypot(dth * rMm, (pl[i + 1][1] - pl[i][1]) * 10), n = Math.max(1, Math.ceil(len / zStepMm));
+      for (let k = 0; k <= n; k++) pts.push([pl[i][0] + dth * k / n, pl[i][1] + (pl[i + 1][1] - pl[i][1]) * k / n]);
+    }
+  }
+  return pts;
+}
+export function bagiJembatan(tasks, pts, N) {
+  const win = Math.PI / N * 1.8;
+  for (const t of tasks) {
+    const sel = pts.filter(([th]) => { let dl = th - t.phi; dl = Math.atan2(Math.sin(dl), Math.cos(dl)); return Math.abs(dl) <= win; });
+    if (sel.length) t.bridgePts = sel;
+  }
+}
+
 export function rencanaAnalisisGlobal(P, d, src) {
   const ppc = 20, rMid = (d.aIn + P.tPanel / 2) / 10, circ = TAU * rMid, totalPx = Math.round(circ * ppc);
   const cfg = { w: src.w, h: src.h, Z: d.Zopt / 10, radius: rMid, panelH: d.Hform / 10, ppc, scale: (2 * d.R / 10) / src.w, cx0: (src.w - 1) / 2, cy0: (src.h - 1) / 2, circ, totalPx };
   const pxH = Math.max(1, Math.round(d.Hform / 10 * ppc));
-  return { cfg, tasks: [{ kind: 'seg', index: 1, segStart: 0, segLen: totalPx, tabPx: 0, lanjutkan: true, pxW: totalPx, pxH, analyzeGlobal: true }] };
+  return { cfg, tasks: [{ kind: 'seg', index: 1, segStart: 0, segLen: totalPx, tabPx: 0, lanjutkan: true, pxW: totalPx, pxH, analyzeGlobal: true, buatJembatan: true }], rMm: rMid * 10 };
 }
 
 // ---------- badan ----------
@@ -232,7 +253,7 @@ export function bangunBadanBulat(P, d, lay, items, meta, ppc, cut = 0) {
     const loops = [];
     for (const l of it.loops) {
       const p = new Array(l.length);
-      for (let i = 0; i < l.length; i += 2) { p[i] = l[i] * 10 / ppc - d.wF / 2; p[i + 1] = zTopWall - l[i + 1] * 10 / ppc; }
+      for (let i = 0; i < l.length; i += 2) { p[i] = l[i] * 10 / ppc - it.pxW * 5 / ppc; p[i + 1] = zTopWall - l[i + 1] * 10 / ppc; }
       const cl = bersihkanLoop(p, 0.01);
       if (cl.length >= 6) loops.push(cl);
     }
@@ -283,7 +304,7 @@ export function buatLaporanBulat({ P, d, lay, aB, aL, tinggiDinding, poleTop, pu
   L.push('');
   L.push('[Analisis]');
   L.push(`Pulau pejal (per sisi, kolom tepi dianggap tersambung): ${pulau.f} ditemukan, ${pulau.j} dijembatani, ${pulau.b} dibuang, ${pulau.g} gagal.`);
-  L.push(`Analisis keliling penuh (resolusi kasar): ${global.pulau} komponen pejal tak tersambung ke dasar (termasuk pita melingkar yang tidak otomatis dijembatani); bentang atap lubang terpanjang ${f(global.atap, 1)} mm.`);
+  L.push(`Analisis keliling penuh (resolusi kasar): ${global.f} komponen pejal tak tersambung ke dasar, ${global.j} dijembatani otomatis dengan penopang 1,2 mm (termasuk pita melingkar), ${global.b} dibuang, ${global.g} gagal; bentang atap lubang terpanjang ${f(global.atap, 1)} mm.`);
   L.push(`Bentang alas di atas ruang rangkaian: ${f(lay.bentang, 0)} mm | resolusi dinding: ${ppc} px/cm.`);
   L.push('Orientasi cetak badan: sisi bawah rim di bed. Tutup: sisi counterbore di bed.');
   if (warn.length) { L.push(''); L.push('[Peringatan]'); warn.forEach(w => L.push('- ' + w)); }

@@ -3,7 +3,7 @@
 
 const ARAH = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
-export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 = 1.0, bridgeMm = 1.2, anchorCols = false, wrapX = false, dryRun = false }) {
+export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 = 1.0, bridgeMm = 1.2, anchorCols = false, wrapX = false, dryRun = false, collectPaths = false }) {
   const gw = pxW + 4, N = pxW * pxH;
   const at = (p, q) => (q + 2) * gw + (p + 2);
   const label = new Int32Array(N).fill(-1);
@@ -28,8 +28,10 @@ export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 
     comps.push({ size: tail, anchored, pix: anchored ? null : queue.slice(0, tail) });
   }
   const stat = { ditemukan: 0, dijembatani: 0, dibuang: 0, gagal: 0 };
+  if (collectPaths) stat.paths = [];
   const islands = comps.map((c, i) => ({ c, i })).filter(o => !o.c.anchored).sort((a, b) => b.c.size - a.c.size);
   stat.ditemukan = islands.length;
+  stat.besar = islands.filter(o => o.c.size >= minAreaMm2 / pxMm2).length;     // komponen yang lebih besar dari ambang luas
   if (!islands.length || dryRun) return stat;
   const vis = new Int32Array(N), par = new Int32Array(N);
   let stamp = 0;
@@ -54,8 +56,9 @@ export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 
     while (head < tail && hit < 0) {
       const cur = queue[head++], cq = (cur / pxW) | 0, cp = cur - cq * pxW;
       for (const [dp, dq] of ARAH) {                    // 4-tetangga: jembatan lurus (sumbu), bawah diutamakan
-        const p = cp + dp, q = cq + dq;
-        if (p < 0 || q < 0 || p >= pxW || q >= pxH) continue;
+        let p = cp + dp; const q = cq + dq;
+        if (q < 0 || q >= pxH) continue;
+        if (p < 0 || p >= pxW) { if (!wrapX) continue; p = (p + pxW) % pxW; }
         const n = q * pxW + p;
         if (vis[n] === stamp) continue;
         vis[n] = stamp; par[n] = cur;
@@ -65,7 +68,17 @@ export function tanganiPulau(field, pxW, pxH, { anchorRows = 1, ppc, minAreaMm2 
       }
     }
     if (hit < 0) { stat.gagal++; continue; }
-    for (let cur = hit; cur >= 0; cur = par[cur]) { const q = (cur / pxW) | 0; stampDisc(cur - q * pxW, q); }
+    const chain = [];
+    for (let cur = hit; cur >= 0; cur = par[cur]) { const q = (cur / pxW) | 0; stampDisc(cur - q * pxW, q); if (collectPaths) chain.push([cur - q * pxW, q]); }
+    if (collectPaths && chain.length) {            // mampatkan menjadi polilini (simpul hanya saat arah berubah)
+      const pl = [chain[0]];
+      for (let i = 1; i < chain.length - 1; i++) {
+        const a = chain[i - 1], b = chain[i], c = chain[i + 1];
+        if ((b[0] - a[0]) !== (c[0] - b[0]) || (b[1] - a[1]) !== (c[1] - b[1])) pl.push(b);
+      }
+      pl.push(chain[chain.length - 1]);
+      stat.paths.push(pl);
+    }
     c.anchored = true; stat.dijembatani++;
   }
   return stat;

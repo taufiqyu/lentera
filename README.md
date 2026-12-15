@@ -15,6 +15,9 @@ Situs statis, tanpa build step. Deploy ke Vercel apa adanya (root proyek = folde
   `islands` (pulau pejal + jembatan, bentang atap), `stl-box` (parameter, ruang rangkaian, badan, tutup)
 - `tests/` — tes golden, mesh, dan STL (Node) + fixture sintetis
 
+## Penampil STL mandiri
+`lihat-stl.html` — satu file tanpa dependensi (juga jalan lewat `file://`): render 3D WebGL dan proyeksi bayangan dengan melacak sinar dari titik lampu menembus STL yang sebenarnya (BVH), lengkap dengan perbandingan terhadap gambar sumber (angka kecocokan dan peta selisih). Uji ujung-ke-ujung: bayangan STL persegi dan silinder cocok ± 99,6% dengan gambar sumber.
+
 ## Jalankan lokal
 Module & worker tidak jalan lewat `file://`. Pakai server statis:
 
@@ -35,4 +38,4 @@ Setiap benda adalah cangkang tertutup yang bersentuhan/bertumpuk; slicer menggab
 Uji watertight dijalankan per cangkang di UI dan di `npm test`. Periksa dulu di slicer sebelum mencetak.
 
 Silinder: dinding dibuat poligon-N (N otomatis, sagitta ≤ 0,08 mm); tiap sisi datar memakai optik dinding yang sama dengan persegi.
-Pita melingkar yang melayang tidak dijembatani otomatis (hanya diperingatkan lewat analisis keliling penuh).
+Analisis keliling penuh (resolusi kasar) menemukan komponen pejal yang tidak tersambung ke dasar (mis. pita melingkar) dan menambahkan satu penopang 1,2 mm ke dasar. Penopang tunggal membuat bagiannya tersambung, tetapi bagian yang menggantung tetap butuh support/bridging saat dicetak — laporan memberi peringatan bentang atap.
