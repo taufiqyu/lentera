@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shadow Art — Penampil STL & Proyeksi Bayangan</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#14171c; --mut:#565d68; --line:#dfe3e8; --acc:#2563eb; --red:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 18px 14px 60px; }
+  h1 { font-size: 20px; margin: 4px 0 4px; }
+  p.sub { margin: 0 0 14px; color: var(--mut); font-size: 13.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  label { display: block; font-size: 12.5px; color: var(--mut); margin-bottom: 3px; }
+  input[type=number], select, input[type=file] { width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
+  button { font: inherit; border: 0; border-radius: 9px; padding: 10px 14px; background: var(--acc); color: #fff; cursor: pointer; }
+  button.alt { background: #e8ecf3; color: var(--ink); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  canvas { display: block; width: 100%; border-radius: 10px; background: #fff; touch-action: none; }
+  #gl { aspect-ratio: 4 / 3; background: linear-gradient(#eef1f6, #dfe5ee); }
+  #cv2 { image-rendering: pixelated; aspect-ratio: 1 / 1; max-width: 640px; margin: 0 auto; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .meter { height: 6px; background: #e8ecf3; border-radius: 4px; overflow: hidden; flex: 1; min-width: 120px; }
+  .meter > i { display: block; height: 100%; width: 0; background: var(--acc); }
+  .note { font-size: 12.5px; color: var(--mut); margin-top: 8px; }
+  .err { color: var(--red); }
+  .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Penampil STL + proyeksi bayangan</h1>
+  <p class="sub">Muat file <b>badan.stl</b> (dan opsional tutup &amp; gambar sumber). Bayangan dihitung dengan melacak sinar dari titik lampu menembus model STL yang sebenarnya, jadi tebal dinding, tiang, dan lubang ikut diperhitungkan. Semua berjalan di perangkatmu.</p>
+
+  <div class="card">
+    <h2>1 · Berkas</h2>
+    <div class="grid">
+      <div><label>Badan (.stl) — wajib</label><input type="file" id="fBadan" accept=".stl" /></div>
+      <div><label>Tutup (.stl) — opsional</label><input type="file" id="fTutup" accept=".stl" /></div>
+      <div><label>Gambar sumber — untuk perbandingan</label><input type="file" id="fGambar" accept="image/*" /></div>
+    </div>
+    <div class="note" id="infoModel">Belum ada model.</div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Tampilan 3D</h2>
+    <canvas id="gl"></canvas>
+    <div class="row">
+      <label style="margin:0"><input type="checkbox" id="cLantai" checked /> Lantai bayangan</label>
+      <label style="margin:0"><input type="checkbox" id="cLampu" checked /> Titik lampu</label>
+      <label style="margin:0"><input type="checkbox" id="cTutup" checked /> Tutup</label>
+      <button class="alt" id="bReset">Reset kamera</button>
+    </div>
+    <div class="note">Geser = putar · cubit / roda = zoom · dua jari / klik kanan geser = pindah.</div>
+  </div>
+
+  <div class="card">
+    <h2>3 · Proyeksi bayangan</h2>
+    <div class="grid">
+      <div><label>Tinggi LED (mm, dari z model)</label><input type="number" id="pLed" step="0.1" /></div>
+      <div><label>LED di atas ujung tiang (mm)</label><input type="number" id="pSeat" step="0.5" value="5.5" /></div>
+      <div><label>Bidang bayangan z (mm)</label><input type="number" id="pPlane" step="0.5" value="-3" /></div>
+      <div><label>Setengah lebar area (mm)</label><input type="number" id="pHalf" step="10" /></div>
+      <div><label>Resolusi</label><select id="pRes"><option>256</option><option selected>384</option><option>512</option></select></div>
+      <div><label>Ukuran LED (mm, 0 = titik)</label><input type="number" id="pLedSize" step="0.5" value="0" min="0" /></div>
+    </div>
+    <div class="row">
+      <button id="bHitung" disabled>Hitung bayangan</button>
+      <div class="meter"><i id="bar"></i></div>
+      <span id="stat" class="note" style="margin:0"></span>
+    </div>
+    <div class="note">Bidang bayangan = permukaan tempat bayangan jatuh. Bawaan −3 mm = alas tutup (meja). Lampu dianggap berada di tengah (x = 0, y = 0).</div>
+  </div>
+
+  <div class="card">
+    <h2>4 · Hasil</h2>
+    <div class="row" style="margin:0 0 10px">
+      <select id="mode" style="max-width:260px"><option value="b">Bayangan</option><option value="g">Gambar sumber (diskalakan)</option><option value="s">Selisih bayangan vs gambar</option></select>
+      <button class="alt" id="bUnduh" disabled>Unduh PNG</button>
+      <span class="legend note" id="legend" style="margin:0"></span>
+    </div>
+    <canvas id="cv2" width="384" height="384"></canvas>
+    <div class="note" id="metrik"></div>
+  </div>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const hasil = { lit: null, n: 0, half: 0 };
+let model = null;          // { tri, nTri, bbox, bvh, poleTop, plateTop }
+let lid = null;            // { tri, hMax }
+let srcImg = null;         // { w, h, gray: Uint8ClampedArray }
+
+/* ---------------- STL ---------------- */
+function parseSTL(buf) {
+  if (buf.byteLength >= 84) {
+    const dv = new DataView(buf), n = dv.getUint32(80, true);
+    if (84 + 50 * n === buf.byteLength) {
+      const t = new Float32Array(n * 9); let o = 84;
+      for (let i = 0; i < n; i++) { for (let j = 0; j < 9; j++) t[i * 9 + j] = dv.getFloat32(o + 12 + 4 * j, true); o += 50; }
+      return t;
+    }
+  }
+  const txt = new TextDecoder().decode(buf), re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g, v = [];
+  let m; while ((m = re.exec(txt))) v.push(+m[1], +m[2], +m[3]);
+  if (v.length < 9 || v.length % 9) throw new Error('Format STL tidak dikenali');
+  return Float32Array.from(v);
+}
+function bboxOf(t) {
+  const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { if (t[i + k] < b[k]) b[k] = t[i + k]; if (t[i + k] > b[k + 3]) b[k + 3] = t[i + k]; }
+  return b;
+}
+function normalsOf(t) {
+  const n = new Float32Array(t.length);
+  for (let i = 0; i < t.length; i += 9) {
+    const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2], vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    for (let k = 0; k < 3; k++) { n[i + 3 * k] = nx; n[i + 3 * k + 1] = ny; n[i + 3 * k + 2] = nz; }
+  }
+  return n;
+}
+function analisis(t) {
+  const bbox = bboxOf(t);
+  let poleTop = -Infinity;
+  for (let i = 0; i < t.length; i += 3) if (t[i] * t[i] + t[i + 1] * t[i + 1] < 25 && t[i + 2] > poleTop) poleTop = t[i + 2];
+  const area = new Map();
+  for (let i = 0; i < t.length; i += 9) {
+    const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1];
+    const cz = (ux * vy - uy * vx) / 2;                      // luas bertanda proyeksi xy
+    if (cz > 0 && Math.abs(t[i + 2] - t[i + 5]) < 1e-3 && Math.abs(t[i + 2] - t[i + 8]) < 1e-3) { const k = Math.round(t[i + 2] * 10) / 10; area.set(k, (area.get(k) || 0) + cz); }
+  }
+  let plateTop = bbox[5], best = 0; for (const [z, a] of area) if (a > best) { best = a; plateTop = z; }
+  return { bbox, poleTop, plateTop };
+}
+
+/* ---------------- BVH & sinar ---------------- */
+function buildBVH(t) {
+  const n = t.length / 9, cen = new Float32Array(n * 3), idx = new Int32Array(n);
+  for (let i = 0; i < n; i++) { idx[i] = i; for (let k = 0; k < 3; k++) cen[i * 3 + k] = (t[i * 9 + k] + t[i * 9 + 3 + k] + t[i * 9 + 6 + k]) / 3; }
+  const bmin = [], bmax = [], L = [], R = [], S = [], C = [];
+  function build(lo, hi) {
+    const id = L.length; L.push(-1); R.push(-1); S.push(lo); C.push(hi - lo); bmin.push(0, 0, 0); bmax.push(0, 0, 0);
+    let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let q = lo; q < hi; q++) { const tr = idx[q] * 9; for (let v = 0; v < 3; v++) for (let k = 0; k < 3; k++) { const x = t[tr + 3 * v + k]; if (x < mn[k]) mn[k] = x; if (x > mx[k]) mx[k] = x; } }
+    for (let k = 0; k < 3; k++) { bmin[id * 3 + k] = mn[k]; bmax[id * 3 + k] = mx[k]; }
+    if (hi - lo <= 4) return id;
+    let ax = 0, ext = mx[0] - mn[0]; for (let k = 1; k < 3; k++) if (mx[k] - mn[k] > ext) { ext = mx[k] - mn[k]; ax = k; }
+    const sub = idx.subarray(lo, hi); sub.sort((a, b) => cen[a * 3 + ax] - cen[b * 3 + ax]);
+    const mid = (lo + hi) >> 1;
+    L[id] = build(lo, mid); R[id] = build(mid, hi); C[id] = 0;
+    return id;
+  }
+  build(0, n);
+  return { bmin: Float32Array.from(bmin), bmax: Float32Array.from(bmax), L: Int32Array.from(L), R: Int32Array.from(R), S: Int32Array.from(S), C: Int32Array.from(C), idx, tri: t };
+}
+const stack = new Int32Array(128);
+function segmenTerhalang(B, ox, oy, oz, dx, dy, dz) {          // sinar O + t·D, t ∈ (0,1)
+  const idx = B.idx, t = B.tri, bmin = B.bmin, bmax = B.bmax;
+  const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+  let sp = 0; stack[sp++] = 0;
+  while (sp) {
+    const nd = stack[--sp], b = nd * 3;
+    let t0 = 0, t1 = 1, a, c;
+    a = (bmin[b] - ox) * ix; c = (bmax[b] - ox) * ix; if (a > c) { const s = a; a = c; c = s; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
+    a = (bmin[b + 1] - oy) * iy; c = (bmax[b + 1] - oy) * iy; if (a > c) { const s = a; a = c; c = s; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
+    a = (bmin[b + 2] - oz) * iz; c = (bmax[b + 2] - oz) * iz; if (a > c) { const s = a; a = c; c = s; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
+    const cnt = B.C[nd];
+    if (cnt === 0) { stack[sp++] = B.L[nd]; stack[sp++] = B.R[nd]; continue; }
+    const s0 = B.S[nd];
+    for (let q = s0; q < s0 + cnt; q++) {
+      const r = idx[q] * 9;
+      const e1x = t[r + 3] - t[r], e1y = t[r + 4] - t[r + 1], e1z = t[r + 5] - t[r + 2], e2x = t[r + 6] - t[r], e2y = t[r + 7] - t[r + 1], e2z = t[r + 8] - t[r + 2];
+      const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+      const det = e1x * px + e1y * py + e1z * pz; if (det > -1e-12 && det < 1e-12) continue;
+      const inv = 1 / det, sx = ox - t[r], sy = oy - t[r + 1], sz = oz - t[r + 2];
+      const u = (sx * px + sy * py + sz * pz) * inv; if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+      const v = (dx * qx + dy * qy + dz * qz) * inv; if (v < 0 || u + v > 1) continue;
+      const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (tt > 1e-6 && tt < 1 - 1e-6) return true;
+    }
+  }
+  return false;
+}
+
+/* ---------------- Bayangan ---------------- */
+let sedangHitung = false;
+async function hitungBayangan() {
+  if (!model || sedangHitung) return;
+  sedangHitung = true; $('bHitung').disabled = true;
+  const led = parseFloat($('pLed').value), plane = parseFloat($('pPlane').value), half = parseFloat($('pHalf').value), n = parseInt($('pRes').value, 10), ls = Math.max(0, parseFloat($('pLedSize').value) || 0);
+  if (!(led > plane) || !(half > 0)) { $('stat').textContent = 'Parameter tidak valid (LED harus di atas bidang bayangan).'; sedangHitung = false; $('bHitung').disabled = false; return; }
+  const samples = ls > 0 ? [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [a * ls / 2, b * ls / 2]) : [[0, 0]];
+  const lit = new Float32Array(n * n), B = model.bvh, step = 2 * half / n;
+  const t0 = performance.now(); let tNext = t0 + 30;
+  for (let j = 0; j < n; j++) {
+    const y = half - (j + 0.5) * step;
+    for (let i = 0; i < n; i++) {
+      const x = -half + (i + 0.5) * step; let s = 0;
+      for (const [lx, ly] of samples) if (!segmenTerhalang(B, lx, ly, led, x - lx, y - ly, plane - led)) s++;
+      lit[j * n + i] = s / samples.length;
+    }
+    if (performance.now() > tNext) { $('bar').style.width = (100 * (j + 1) / n).toFixed(0) + '%'; await new Promise(r => setTimeout(r, 0)); tNext = performance.now() + 30; }
+  }
+  hasil.lit = lit; hasil.n = n; hasil.half = half; hasil.led = led; hasil.plane = plane;
+  $('bar').style.width = '100%'; $('stat').textContent = `selesai ${(performance.now() - t0 / 1).toFixed(0) - 0 > 0 ? ((performance.now() - t0) / 1000).toFixed(1) : 0} dtk · ${n}×${n}`;
+  $('bUnduh').disabled = false; $('bHitung').disabled = false; sedangHitung = false;
+  tampilkanHasil(); perbaruiTeksturLantai();
+}
+
+function gambarKe2D() {
+  const cv = $('cv2'), n = hasil.n; if (!n) return;
+  cv.width = n; cv.height = n;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(n, n), mode = $('mode').value, lit = hasil.lit;
+  const Rp = 4 * (hasil.led - hasil.plane);          // setengah lebar gambar sumber di bidang bayangan
+  const step = 2 * hasil.half / n;
+  const gam = (x, y) => {
+    if (!srcImg) return 255;
+    const u = (x + Rp) / (2 * Rp) * srcImg.w - 0.5, v = (Rp - y) / (2 * Rp) * srcImg.h - 0.5;
+    const iu = Math.round(u), iv = Math.round(v);
+    if (iu < 0 || iv < 0 || iu >= srcImg.w || iv >= srcImg.h) return 255;
+    return srcImg.gray[iv * srcImg.w + iu];
+  };
+  let sama = 0, total = 0, hanyaB = 0, hanyaG = 0, dua = 0;
+  const f = (hasil.led - hasil.plane) / Math.max(1e-6, hasil.led - (model ? model.plateTop : hasil.plane));
+  const bb = model.bbox, hx = Math.max(Math.abs(bb[0]), Math.abs(bb[3])) * f, hy = Math.max(Math.abs(bb[1]), Math.abs(bb[4])) * f;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = -hasil.half + (i + 0.5) * step, y = hasil.half - (j + 0.5) * step, o = (j * n + i) * 4;
+    const l = lit[j * n + i], gdark = gam(x, y) < 128, bdark = l < 0.5;
+    let r, g, b;
+    if (mode === 'b') { const v = Math.round(40 + 215 * l); r = v; g = v; b = Math.round(v * 0.93 + 8); }
+    else if (mode === 'g') { const v = Math.round(gam(x, y)); r = v; g = v; b = v; }
+    else { if (bdark && gdark) { r = g = b = 20; } else if (bdark) { r = 220; g = 60; b = 50; } else if (gdark) { r = 50; g = 90; b = 220; } else { r = g = b = 255; } }
+    im.data[o] = r; im.data[o + 1] = g; im.data[o + 2] = b; im.data[o + 3] = 255;
+    const dalamGambar = Math.abs(x) <= Rp && Math.abs(y) <= Rp, diLuarBox = !(Math.abs(x) <= hx && Math.abs(y) <= hy);
+    if (srcImg && dalamGambar && diLuarBox) { total++; if (bdark === gdark) sama++; if (bdark && gdark) dua++; else if (bdark) hanyaB++; else if (gdark) hanyaG++; }
+  }
+  ctx.putImageData(im, 0, 0);
+  $('legend').innerHTML = mode === 's' ? '<span style="background:#141414"></span>sama-sama gelap<span style="background:#dc3c32"></span>bayangan saja<span style="background:#325adc"></span>gambar saja' : '';
+  $('metrik').innerHTML = `Bayangan jatuh pada bidang z = ${hasil.plane} mm · LED z = ${hasil.led.toFixed(1)} mm · lebar area ${(2 * hasil.half).toFixed(0)} mm · gambar sumber diskalakan ke ±${Rp.toFixed(0)} mm.` +
+    (srcImg && total ? `<br/><b>Kecocokan dengan gambar sumber: ${(100 * sama / total).toFixed(1)}%</b> (di luar bayangan kotak; ${total.toLocaleString('id')} piksel; bayangan-saja ${(100 * hanyaB / total).toFixed(1)}%, gambar-saja ${(100 * hanyaG / total).toFixed(1)}%). Selisih kecil di tepi wajar: gambar sumber bertepi lunak, bayangan dihitung dari lubang 3D.` : '<br/>Muat gambar sumber untuk melihat perbandingan dan angka kecocokan.');
+  hasil.metrik = { sama, total, hanyaB, hanyaG, dua };
+}
+function tampilkanHasil() { gambarKe2D(); }
+
+/* ---------------- Gambar sumber ---------------- */
+$('fGambar').addEventListener('change', (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data, g = new Uint8ClampedArray(c.width * c.height);
+    for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    srcImg = { w: c.width, h: c.height, gray: g }; URL.revokeObjectURL(url);
+    if (hasil.n) gambarKe2D();
+  };
+  img.src = url;
+});
+$('mode').addEventListener('change', () => { if (hasil.n) gambarKe2D(); });
+$('bUnduh').addEventListener('click', () => { $('cv2').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bayangan.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); }); });
+$('bHitung').addEventListener('click', hitungBayangan);
+
+/* ---------------- Memuat model ---------------- */
+async function bacaBuffer(file) { return await file.arrayBuffer(); }
+$('fBadan').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const tri = parseSTL(await bacaBuffer(f)), a = analisis(tri);
+    model = { tri, nTri: tri.length / 9, bvh: buildBVH(tri), ...a };
+    const b = a.bbox;
+    $('infoModel').textContent = `${f.name}: ${model.nTri.toLocaleString('id')} segitiga · ${(b[3] - b[0]).toFixed(1)}×${(b[4] - b[1]).toFixed(1)}×${(b[5] - b[2]).toFixed(1)} mm · ujung tiang z = ${a.poleTop.toFixed(1)} mm · atas alas z ≈ ${a.plateTop.toFixed(1)} mm`;
+    isiParameter(); muatGLBadan(); resetKamera(); $('bHitung').disabled = false;
+  } catch (err) { $('infoModel').innerHTML = `<span class="err">Gagal membaca STL: ${err.message}</span>`; }
+});
+$('fTutup').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const tri = parseSTL(await bacaBuffer(f)), b = bboxOf(tri), h = b[5] - b[2]; const t2 = new Float32Array(tri); for (let i = 2; i < t2.length; i += 3) t2[i] -= b[5]; lid = { tri: t2, h };
+    $('pPlane').value = (-h).toFixed(1); muatGLTutup(); gambar(); } catch (err) { $('infoModel').innerHTML += ` <span class="err">Tutup: ${err.message}</span>`; }
+});
+function isiParameter() {
+  const seat = parseFloat($('pSeat').value) || 0;
+  $('pLed').value = (model.poleTop + seat).toFixed(1);
+  const led = model.poleTop + seat, plane = parseFloat($('pPlane').value);
+  $('pHalf').value = Math.round(4 * (led - plane));
+}
+$('pSeat').addEventListener('input', () => { if (model) { $('pLed').value = (model.poleTop + (parseFloat($('pSeat').value) || 0)).toFixed(1); gambar(); } });
+$('pPlane').addEventListener('input', () => { if (model) { const led = parseFloat($('pLed').value), plane = parseFloat($('pPlane').value); $('pHalf').value = Math.round(4 * (led - plane)); } });
+$('pLed').addEventListener('input', () => { if (model) { const led = parseFloat($('pLed').value), plane = parseFloat($('pPlane').value); $('pHalf').value = Math.round(4 * (led - plane)); gambar(); } });
+
+/* ---------------- WebGL ---------------- */
+const canvas = $('gl');
+const gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true }) || canvas.getContext('experimental-webgl');
+let progMesh, progTex, progPt, bufBadan = null, bufTutup = null, texLantai = null;
+const kam = { az: -0.9, el: 0.55, dist: 400, tx: 0, ty: 0, tz: 0 };
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function prog(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+if (!gl) { $('infoModel').innerHTML += ' <span class="err">WebGL tidak tersedia — tampilan 3D dimatikan, proyeksi bayangan tetap bisa dihitung.</span>'; }
+else {
+  progMesh = prog('attribute vec3 aPos;attribute vec3 aNor;uniform mat4 uMVP;uniform mat3 uNM;varying vec3 vN;void main(){vN=uNM*aNor;gl_Position=uMVP*vec4(aPos,1.0);}',
+    'precision mediump float;uniform vec3 uCol;varying vec3 vN;void main(){float l=0.35+0.65*abs(normalize(vN).z);gl_FragColor=vec4(uCol*l,1.0);}');
+  progTex = prog('attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uMVP;varying vec2 vUV;void main(){vUV=aUV;gl_Position=uMVP*vec4(aPos,1.0);}',
+    'precision mediump float;uniform sampler2D uTex;varying vec2 vUV;void main(){gl_FragColor=texture2D(uTex,vUV);}');
+  progPt = prog('attribute vec3 aPos;uniform mat4 uMVP;void main(){gl_Position=uMVP*vec4(aPos,1.0);gl_PointSize=11.0;}',
+    'precision mediump float;void main(){gl_FragColor=vec4(1.0,0.85,0.1,1.0);}');
+  gl.enable(gl.DEPTH_TEST);
+}
+function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); return b; }
+function muatGLBadan() { if (!gl) return; bufBadan = { p: buf(model.tri), n: buf(normalsOf(model.tri)), count: model.tri.length / 3 }; gambar(); }
+function muatGLTutup() { if (!gl || !lid) return; bufTutup = { p: buf(lid.tri), n: buf(normalsOf(lid.tri)), count: lid.tri.length / 3 }; }
+function perbaruiTeksturLantai() {
+  if (!gl || !hasil.n) return;
+  const n = hasil.n, px = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) { const l = hasil.lit[i]; px[i * 4] = 60 + 195 * l; px[i * 4 + 1] = 62 + 185 * l; px[i * 4 + 2] = 85 + 120 * l; px[i * 4 + 3] = 255; }
+  if (!texLantai) texLantai = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texLantai);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gambar();
+}
+function mulM(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function persp(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2), o = new Float32Array(16); o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f); return o; }
+function lookAt(e, c, u) {
+  let zx = e[0] - c[0], zy = e[1] - c[1], zz = e[2] - c[2]; let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  let xx = u[1] * zz - u[2] * zy, xy = u[2] * zx - u[0] * zz, xz = u[0] * zy - u[1] * zx; l = Math.hypot(xx, xy, xz); xx /= l; xy /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return new Float32Array([xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1]);
+}
+function gambar() {
+  if (!gl) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h); gl.clearColor(0.93, 0.95, 0.97, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!bufBadan) return;
+  const eye = [kam.tx + kam.dist * Math.cos(kam.el) * Math.cos(kam.az), kam.ty + kam.dist * Math.cos(kam.el) * Math.sin(kam.az), kam.tz + kam.dist * Math.sin(kam.el)];
+  const V = lookAt(eye, [kam.tx, kam.ty, kam.tz], [0, 0, 1]), P = persp(0.8, w / h, kam.dist * 0.02, kam.dist * 20), M = mulM(P, V);
+  const NM = new Float32Array([V[0], V[1], V[2], V[4], V[5], V[6], V[8], V[9], V[10]]);
+  const mesh = (b, col) => {
+    gl.useProgram(progMesh);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'uMVP'), false, M); gl.uniformMatrix3fv(gl.getUniformLocation(progMesh, 'uNM'), false, NM); gl.uniform3fv(gl.getUniformLocation(progMesh, 'uCol'), col);
+    let a = gl.getAttribLocation(progMesh, 'aPos'); gl.bindBuffer(gl.ARRAY_BUFFER, b.p); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 0, 0);
+    a = gl.getAttribLocation(progMesh, 'aNor'); gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, b.count);
+  };
+  if ($('cLantai').checked && texLantai && hasil.n) {
+    const S = hasil.half, z = hasil.plane - 0.05, q = new Float32Array([-S, -S, z, 0, 1, S, -S, z, 1, 1, S, S, z, 1, 0, -S, -S, z, 0, 1, S, S, z, 1, 0, -S, S, z, 0, 0]);
+    gl.useProgram(progTex); gl.uniformMatrix4fv(gl.getUniformLocation(progTex, 'uMVP'), false, M);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, q, gl.STREAM_DRAW);
+    let a = gl.getAttribLocation(progTex, 'aPos'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 20, 0);
+    a = gl.getAttribLocation(progTex, 'aUV'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 20, 12);
+    gl.bindTexture(gl.TEXTURE_2D, texLantai); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.deleteBuffer(b);
+  }
+  mesh(bufBadan, [0.42, 0.58, 0.92]);
+  if (bufTutup && $('cTutup').checked) mesh(bufTutup, [0.62, 0.64, 0.68]);
+  if ($('cLampu').checked) {
+    gl.useProgram(progPt); gl.uniformMatrix4fv(gl.getUniformLocation(progPt, 'uMVP'), false, M);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, parseFloat($('pLed').value) || 0]), gl.STREAM_DRAW);
+    const a = gl.getAttribLocation(progPt, 'aPos'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.POINTS, 0, 1); gl.deleteBuffer(b);
+  }
+}
+function resetKamera() {
+  if (!model) return; const b = model.bbox;
+  kam.tx = (b[0] + b[3]) / 2; kam.ty = (b[1] + b[4]) / 2; kam.tz = (b[2] + b[5]) / 2;
+  kam.dist = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * 1.5; kam.az = -0.9; kam.el = 0.55; gambar();
+}
+$('bReset').addEventListener('click', resetKamera);
+['cLantai', 'cLampu', 'cTutup'].forEach(id => $(id).addEventListener('change', gambar));
+window.addEventListener('resize', gambar);
+// kontrol pointer: 1 jari putar, 2 jari cubit/geser
+const ptr = new Map(); let lastPinch = 0, lastMid = null;
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); });
+canvas.addEventListener('pointerup', (e) => { ptr.delete(e.pointerId); lastPinch = 0; lastMid = null; });
+canvas.addEventListener('pointercancel', (e) => { ptr.delete(e.pointerId); lastPinch = 0; lastMid = null; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!ptr.has(e.pointerId)) return;
+  const p = ptr.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
+  if (ptr.size === 1 && p[2] !== 2) { kam.az -= dx * 0.008; kam.el = Math.max(-1.5, Math.min(1.5, kam.el + dy * 0.008)); }
+  else if (ptr.size === 1) pan(dx, dy);
+  else if (ptr.size === 2) {
+    const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (lastPinch) kam.dist = Math.max(20, Math.min(5000, kam.dist * lastPinch / d)); lastPinch = d;
+    if (lastMid) pan(mid[0] - lastMid[0], mid[1] - lastMid[1]); lastMid = mid;
+  }
+  gambar();
+});
+function pan(dx, dy) { const s = kam.dist * 0.0018, ca = Math.cos(kam.az), sa = Math.sin(kam.az); kam.tx += (sa * dx - ca * Math.sin(kam.el) * dy * -1) * s * -1; kam.ty += (-ca * dx - sa * Math.sin(kam.el) * dy * -1) * s * -1; kam.tz += Math.cos(kam.el) * dy * s; }
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); kam.dist = Math.max(20, Math.min(5000, kam.dist * Math.exp(e.deltaY * 0.001))); gambar(); }, { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+gambar();
+</script>
+</body>
+</html>
