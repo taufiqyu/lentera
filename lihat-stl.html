@@ -81,11 +81,12 @@
   <div class="card">
     <h2>01 · Berkas</h2>
     <div class="grid">
-      <div><label>Badan (.stl) — wajib</label><input type="file" id="fBadan" accept=".stl" /></div>
-      <div><label>Tutup (.stl) — opsional</label><input type="file" id="fTutup" accept=".stl" /></div>
+      <div><label>Badan (.stl) — wajib</label><input type="file" id="fBadan" /></div>
+      <div><label>Tutup (.stl) — opsional</label><input type="file" id="fTutup" /></div>
       <div><label>Gambar sumber — untuk perbandingan</label><input type="file" id="fGambar" accept="image/*" /></div>
     </div>
     <div class="note" id="infoModel">Belum ada model.</div>
+    <div class="note">Di HP: bila berkas .stl tidak bisa dipilih, buka pemilih berkas lewat menu ⋮ → “Telusuri”/“Semua file”, atau pindahkan berkas ke folder Download.</div>
   </div>
 
   <div class="card">
@@ -313,13 +314,16 @@ $('bHitung').addEventListener('click', hitungBayangan);
 async function bacaBuffer(file) { return await file.arrayBuffer(); }
 $('fBadan').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
+  $('infoModel').textContent = `Membaca ${f.name} (${(f.size / 1e6).toFixed(2)} MB)…`;
+  await new Promise(r => setTimeout(r, 30));                     // beri kesempatan layar memperbarui teks
   try {
     const tri = parseSTL(await bacaBuffer(f)), a = analisis(tri);
     model = { tri, nTri: tri.length / 9, bvh: buildBVH(tri), ...a };
     const b = a.bbox;
     $('infoModel').textContent = `${f.name}: ${model.nTri.toLocaleString('id')} segitiga · ${(b[3] - b[0]).toFixed(1)}×${(b[4] - b[1]).toFixed(1)}×${(b[5] - b[2]).toFixed(1)} mm · ujung tiang z = ${a.poleTop.toFixed(1)} mm · atas alas z ≈ ${a.plateTop.toFixed(1)} mm`;
     isiParameter(); muatGLBadan(); resetKamera(); $('bHitung').disabled = false;
-  } catch (err) { $('infoModel').innerHTML = `<span class="err">Gagal membaca STL: ${err.message}</span>`; }
+  } catch (err) { $('infoModel').innerHTML = `<span class="err">Gagal membaca ${f.name}: ${err.message}</span>`; }
+  finally { e.target.value = ''; }
 });
 $('fTutup').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
