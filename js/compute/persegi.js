@@ -2,7 +2,7 @@
 import { subCount } from '../core/sampler.js';
 import { sampleBilinear, footprint } from '../core/sampler.js';
 import { MAX_CELLS, countSolid, fieldToLoops } from '../core/tracer.js';
-import { tanganiPulau, bentangAtapMaks } from '../core/islands.js';
+import { tanganiPulau, bentangAtapMaks, penopangAtap } from '../core/islands.js';
 
 let G = null;     // konfigurasi (dari thread utama)
 let LUM = null;   // Uint8Array gambar sumber
@@ -143,8 +143,13 @@ export function runTask(t) {
   let info;
   if (t.kind !== 'alas' && t.bridge) info = tanganiPulau(field, pxW, pxH, { anchorRows: t.ovPx || 1, ppc: G.ppc, minAreaMm2: t.minAreaMm2, bridgeMm: t.bridgeMm, anchorCols: !!t.anchorCols });
   const roofMm = (t.kind !== 'alas' && t.analyze) ? bentangAtapMaks(field, pxW, pxH, G.ppc) : undefined;
+  let roofSesudah, atapStrut = 0;
+  if (t.kind !== 'alas' && t.atapMaks > 0) {
+    atapStrut = penopangAtap(field, pxW, pxH, { ppc: G.ppc, maxSpanMm: t.atapMaks, widthMm: t.bridgeMm || 1.2 }).penopang;
+    if (t.analyze) roofSesudah = bentangAtapMaks(field, pxW, pxH, G.ppc);
+  }
   const solid = countSolid(field, pxW, pxH);
   const loops = fieldToLoops(field, pxW, pxH, G.ppc, t.epsMm !== undefined ? t.epsMm * G.ppc / 10 : undefined);
-  return { item: { name: t.name, slab: t.slab, pxW, pxH, loops, solid, info, roofMm }, transfer: loops.map(l => l.buffer) };
+  return { item: { name: t.name, slab: t.slab, pxW, pxH, loops, solid, info, roofMm, roofSesudah, atapStrut }, transfer: loops.map(l => l.buffer) };
 }
 

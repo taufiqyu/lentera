@@ -16,7 +16,7 @@ export const STL_DEFAULT = {
   pocket: { w: 14, h: 8.4, sisa: 0.8 },           // kantong luar untuk badan colokan USB-C; 'sisa' = tebal dinding yang disisakan
   ov: 0.4,           // tumpang-tindih dinding dengan alas (peleburan cangkang)
   slabs: 0,          // 0 = otomatis (≈ 0,4 mm per lapis)
-  epsMm: 0.08, pad: 5,
+  epsMm: 0.08, pad: 5, atapMaks: 30,            // penopang atap otomatis bila bentang lubang > atapMaks (0 = mati)
   bed: { x: 220, y: 220, z: 250 }
 };
 
@@ -227,7 +227,7 @@ export function rencanaDinding(P, d, ppc, src) {
       tasks.push({
         kind: 'wall', side, name: side, slab: i, wNom: d.lenWall[side] / 10, dPlane: dPlane / 10, insetPx: 0,
         pxW: Math.max(1, Math.round(d.lenWall[side] / 10 * ppc)), pxH, panelH: d.Hform / 10, ovPx,
-        bridge: true, analyze: i === mid, minAreaMm2: 1.0, bridgeMm: 1.2, epsMm: P.epsMm
+        bridge: true, analyze: i === mid, atapMaks: P.atapMaks, minAreaMm2: 1.0, bridgeMm: 1.2, epsMm: P.epsMm
       });
       meta.push({ side, slab: i, w0: d.dIn[side] + i * t / N, w1: d.dIn[side] + (i + 1) * t / N });
     }
@@ -337,7 +337,7 @@ export function bangunTutup(P, d, lay) {
 }
 
 // ---------- laporan teks ----------
-export function buatLaporan({ P, d, lay, aB, aL, tinggiDinding, poleTop, pulau, atap, nTakik, warn, ppc, cut, Xcm, Ycm }) {
+export function buatLaporan({ P, d, lay, aB, aL, tinggiDinding, poleTop, pulau, atap, atapSebelum, nStrut, nTakik, warn, ppc, cut, Xcm, Ycm }) {
   const rho = 1.24;   // PLA, g/cm3
   const vB = aB.volume / 1000, vL = aL.volume / 1000;
   const f = (x, n = 1) => Number(x).toFixed(n);
@@ -368,7 +368,7 @@ export function buatLaporan({ P, d, lay, aB, aL, tinggiDinding, poleTop, pulau, 
   L.push('');
   L.push('[Analisis]');
   L.push(`Pulau pejal: ${pulau.f} ditemukan, ${pulau.j} dijembatani (1,2 mm), ${pulau.b} dibuang, ${pulau.g} gagal.`);
-  L.push(`Bentang atap lubang terpanjang: ${f(atap, 1)} mm | bentang alas di atas ruang rangkaian: ${f(lay.bentang, 0)} mm | resolusi dinding: ${ppc} px/cm.`);
+  L.push(`Bentang atap lubang terpanjang: ${f(atapSebelum, 1)} mm${P.atapMaks > 0 ? ` → ${f(atap, 1)} mm setelah ${nStrut} penopang atap otomatis (maks ${P.atapMaks} mm, lebar 1,2 mm)` : ' (penopang atap mati)'} | bentang alas di atas ruang rangkaian: ${f(lay.bentang, 0)} mm | resolusi dinding: ${ppc} px/cm.`);
   L.push('Orientasi cetak badan: sisi bawah rim di bed. Tutup: sisi counterbore di bed.');
   if (warn.length) { L.push(''); L.push('[Peringatan]'); warn.forEach(w => L.push('- ' + w)); }
   return L.join('\n') + '\n';

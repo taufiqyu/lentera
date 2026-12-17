@@ -2,8 +2,11 @@
 
 Situs statis, tanpa build step. Deploy ke Vercel apa adanya (root proyek = folder ini).
 
+## Halaman
+`index.html` (beranda), `persegi.html`, `silinder.html`, `lihat-stl.html` — navbar seragam dari `css/nav.css`.
+
 ## Struktur
-- `persegi.html`, `silinder.html` — halaman + UI (hanya markup & gaya)
+- `persegi.html`, `silinder.html` — halaman + UI (hanya markup & gaya); `css/nav.css` — navbar bersama
 - `js/persegi.js`, `js/silinder.js` — logika UI & geometri tiap bentuk
 - `js/compute/` — komputasi murni (medan proyeksi → kontur), dipakai worker dan tes
 - `js/workers/` — pembungkus tipis module worker
@@ -39,3 +42,6 @@ Uji watertight dijalankan per cangkang di UI dan di `npm test`. Periksa dulu di 
 
 Silinder: dinding dibuat poligon-N (N otomatis, sagitta ≤ 0,08 mm); tiap sisi datar memakai optik dinding yang sama dengan persegi.
 Analisis keliling penuh (resolusi kasar) menemukan komponen pejal yang tidak tersambung ke dasar (mis. pita melingkar) dan menambahkan satu penopang 1,2 mm ke dasar. Penopang tunggal membuat bagiannya tersambung, tetapi bagian yang menggantung tetap butuh support/bridging saat dicetak — laporan memberi peringatan bentang atap.
+
+## Penopang atap
+Atap lubang datar yang lebih panjang dari ambang (bawaan 30 mm, 0 = mati) diberi penopang vertikal 1,2 mm tiap ≤ ambang, turun ke pejal/dasar. Silinder memakai peta terbuka keliling penuh sehingga pita melingkar juga terpenuhi.

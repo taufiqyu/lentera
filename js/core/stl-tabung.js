@@ -199,7 +199,7 @@ export function rencanaAnalisisGlobal(P, d, src) {
   const ppc = 20, rMid = (d.aIn + P.tPanel / 2) / 10, circ = TAU * rMid, totalPx = Math.round(circ * ppc);
   const cfg = { w: src.w, h: src.h, Z: d.Zopt / 10, radius: rMid, panelH: d.Hform / 10, ppc, scale: (2 * d.R / 10) / src.w, cx0: (src.w - 1) / 2, cy0: (src.h - 1) / 2, circ, totalPx };
   const pxH = Math.max(1, Math.round(d.Hform / 10 * ppc));
-  return { cfg, tasks: [{ kind: 'seg', index: 1, segStart: 0, segLen: totalPx, tabPx: 0, lanjutkan: true, pxW: totalPx, pxH, analyzeGlobal: true, buatJembatan: true }], rMm: rMid * 10 };
+  return { cfg, tasks: [{ kind: 'seg', index: 1, segStart: 0, segLen: totalPx, tabPx: 0, lanjutkan: true, pxW: totalPx, pxH, analyzeGlobal: true, buatJembatan: true, atapMaks: P.atapMaks }], rMm: rMid * 10 };
 }
 
 // ---------- badan ----------
@@ -304,7 +304,7 @@ export function buatLaporanBulat({ P, d, lay, aB, aL, tinggiDinding, poleTop, pu
   L.push('');
   L.push('[Analisis]');
   L.push(`Pulau pejal (per sisi, kolom tepi dianggap tersambung): ${pulau.f} ditemukan, ${pulau.j} dijembatani, ${pulau.b} dibuang, ${pulau.g} gagal.`);
-  L.push(`Analisis keliling penuh (resolusi kasar): ${global.f} komponen pejal tak tersambung ke dasar, ${global.j} dijembatani otomatis dengan penopang 1,2 mm (termasuk pita melingkar), ${global.b} dibuang, ${global.g} gagal; bentang atap lubang terpanjang ${f(global.atap, 1)} mm.`);
+  L.push(`Analisis keliling penuh (resolusi kasar): ${global.f} komponen pejal tak tersambung ke dasar, ${global.j} dijembatani otomatis dengan penopang 1,2 mm (termasuk pita melingkar), ${global.b} dibuang, ${global.g} gagal; bentang atap lubang terpanjang ${f(global.atapSebelum, 1)} mm${P.atapMaks > 0 ? ` → ${f(global.atap, 1)} mm setelah ${global.nStrut} penopang atap (maks ${P.atapMaks} mm)` : ' (penopang atap mati)'}.`);
   L.push(`Bentang alas di atas ruang rangkaian: ${f(lay.bentang, 0)} mm | resolusi dinding: ${ppc} px/cm.`);
   L.push('Orientasi cetak badan: sisi bawah rim di bed. Tutup: sisi counterbore di bed.');
   if (warn.length) { L.push(''); L.push('[Peringatan]'); warn.forEach(w => L.push('- ' + w)); }

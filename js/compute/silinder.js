@@ -2,7 +2,7 @@
 import { subCount } from '../core/sampler.js';
 import { sampleBilinear, footprint } from '../core/sampler.js';
 import { MAX_CELLS, countSolid, fieldToLoops } from '../core/tracer.js';
-import { tanganiPulau, bentangAtapMaks } from '../core/islands.js';
+import { tanganiPulau, bentangAtapMaks, penopangAtap } from '../core/islands.js';
 import * as dinding from './persegi.js';
 
 let G = null;     // konfigurasi (dari thread utama)
@@ -112,6 +112,14 @@ export function runTask(t) {
     if (info.paths) {                                                           // piksel kasar → (sudut rad, z cm)
       info.jembatan = info.paths.map(pl => pl.map(([p, q]) => [(p + 0.5) / pxW * 2 * Math.PI, G.panelH - (q + 0.5) / G.ppc]));
       delete info.paths;
+    }
+    if (t.buatJembatan && t.atapMaks > 0) {                                      // penopang atap melingkar (peta terbuka, bungkus sudut)
+      const ap = penopangAtap(field, pxW, pxH, { ppc: G.ppc, maxSpanMm: t.atapMaks, widthMm: 1.2, wrapX: true, collect: true });
+      info.jembatan = (info.jembatan || []).concat(ap.segs.map(([c, q0, q1]) => {
+        const th = (c + 0.5) / pxW * 2 * Math.PI;
+        return [[th, G.panelH - (q0 + 0.5) / G.ppc], [th, G.panelH - (q1 + 0.5) / G.ppc]];
+      }));
+      info.atapStrut = ap.penopang; info.roofSesudah = bentangAtapMaks(field, pxW, pxH, G.ppc);
     }
   }
   const solid = countSolid(field, pxW, pxH);

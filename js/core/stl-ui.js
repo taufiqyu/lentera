@@ -6,7 +6,7 @@ export const num = (id, def) => { const v = parseFloat($(id).value); return Numb
 
 export const ISI = { stlZ: 'Z', stlTPanel: 'tPanel', stlTPlate: 'tPlate', stlTLid: 'tLid', stlRuang: 'hRuang', stlRim: 'tRim', stlPoleOD: 'poleOD', stlPoleID: 'poleID',
   stlSeat: 'ledSeat', stlPilot: 'pilot', stlClear: 'clear', stlBoss: 'bossD', stlBattL: 'batt.l', stlBattD: 'batt.d', stlModL: 'module.l', stlModW: 'module.w',
-  stlSwW: 'sw.w', stlSwH: 'sw.h', stlBedX: 'bed.x', stlBedY: 'bed.y', stlBedZ: 'bed.z' };
+  stlSwW: 'sw.w', stlSwH: 'sw.h', stlAtap: 'atapMaks', stlBedX: 'bed.x', stlBedY: 'bed.y', stlBedZ: 'bed.z' };
 
 // Sumber tunggal nilai bawaan: isi kolom dari STL_DEFAULT (HTML hanya cadangan)
 export function isiDefault() {
@@ -26,6 +26,7 @@ export function bacaParameter() {
     batt: { l: num('stlBattL', D.batt.l), d: num('stlBattD', D.batt.d) },
     module: { l: num('stlModL', D.module.l), w: num('stlModW', D.module.w) },
     sw: { w: num('stlSwW', D.sw.w), h: num('stlSwH', D.sw.h) },
+    atapMaks: Math.max(0, num('stlAtap', D.atapMaks)),
     sisi: $('stlSisi') ? $('stlSisi').value : D.sisi, pad: Math.max(0, num('paddingMm', 5)),
     bed: { x: num('stlBedX', D.bed.x), y: num('stlBedY', D.bed.y), z: num('stlBedZ', D.bed.z) }
   };

@@ -1,0 +1,25 @@
+/* Navbar seragam untuk semua halaman Shadow Art. Memakai token halaman (--panel, --line, --accent, ...) dengan nilai cadangan. */
+.topnav{
+  position:sticky; top:0; z-index:50; display:flex; align-items:center; justify-content:space-between; gap:14px;
+  padding:0 20px; min-height:48px; background:var(--panel,#fff); border-bottom:1px solid var(--line,#dde3ea);
+  box-shadow:0 1px 8px rgba(23,33,46,.05); font-family:'IBM Plex Mono', ui-monospace, monospace;
+}
+.topnav .brand{
+  display:flex; align-items:center; gap:9px; color:var(--ink,#17212e); text-decoration:none;
+  font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap;
+}
+.topnav .brand .dot{ width:7px; height:7px; border-radius:50%; background:var(--accent,#2563eb); box-shadow:0 0 0 3px var(--accent-dim,#bcd0f7); }
+.topnav .links{ display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.topnav .links::-webkit-scrollbar{ display:none; }
+.topnav .links a{
+  position:relative; padding:15px 11px; color:var(--ink-dim,#57687a); text-decoration:none; white-space:nowrap;
+  font-size:11px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; transition:color .15s ease;
+}
+.topnav .links a:hover{ color:var(--accent,#2563eb); }
+.topnav .links a[aria-current="page"]{ color:var(--accent,#2563eb); font-weight:700; }
+.topnav .links a[aria-current="page"]::after{ content:''; position:absolute; left:11px; right:11px; bottom:0; height:2px; background:var(--accent,#2563eb); border-radius:2px 2px 0 0; }
+@media (max-width:560px){
+  .topnav{ padding:0 12px; gap:8px; }
+  .topnav .brand span.txt{ display:none; }
+  .topnav .links a{ padding:15px 8px; font-size:10.5px; }
+}

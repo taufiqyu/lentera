@@ -3,40 +3,83 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Shadow Art — Penampil STL & Proyeksi Bayangan</title>
+<title>Shadow Art — Penampil STL &amp; Proyeksi Bayangan</title>
+<link rel="stylesheet" href="css/nav.css" />
 <style>
-  :root { --bg:#f5f6f8; --card:#fff; --ink:#14171c; --mut:#565d68; --line:#dfe3e8; --acc:#2563eb; --red:#c0392b; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 18px 14px 60px; }
-  h1 { font-size: 20px; margin: 4px 0 4px; }
-  p.sub { margin: 0 0 14px; color: var(--mut); font-size: 13.5px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
-  .card h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0 0 10px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  label { display: block; font-size: 12.5px; color: var(--mut); margin-bottom: 3px; }
-  input[type=number], select, input[type=file] { width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
-  button { font: inherit; border: 0; border-radius: 9px; padding: 10px 14px; background: var(--acc); color: #fff; cursor: pointer; }
-  button.alt { background: #e8ecf3; color: var(--ink); }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  canvas { display: block; width: 100%; border-radius: 10px; background: #fff; touch-action: none; }
-  #gl { aspect-ratio: 4 / 3; background: linear-gradient(#eef1f6, #dfe5ee); }
-  #cv2 { image-rendering: pixelated; aspect-ratio: 1 / 1; max-width: 640px; margin: 0 auto; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-  .meter { height: 6px; background: #e8ecf3; border-radius: 4px; overflow: hidden; flex: 1; min-width: 120px; }
-  .meter > i { display: block; height: 100%; width: 0; background: var(--acc); }
-  .note { font-size: 12.5px; color: var(--mut); margin-top: 8px; }
-  .err { color: var(--red); }
-  .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+  :root{
+    --bg:           #eef1f5;
+    --panel:        #ffffff;
+    --panel-raised: #f7f9fb;
+    --canvas:       #eceff3;
+    --line:         #dde3ea;
+    --line-bright:  #c3ccd8;
+    --ink:          #17212e;
+    --ink-dim:      #57687a;
+    --ink-faint:    #93a2b3;
+    --accent:       #2563eb;
+    --accent-dim:   #bcd0f7;
+    --accent-ink:   #ffffff;
+    --red:          #dc2626;
+    --green:        #16a34a;
+    --radius:       8px;
+    --shadow-card:  0 1px 2px rgba(23,33,46,0.04), 0 1px 8px rgba(23,33,46,0.05);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 28px, var(--bg); color:var(--ink); font-family:'IBM Plex Sans', sans-serif; -webkit-font-smoothing:antialiased; }
+  ::selection{ background:var(--accent-dim); color:var(--ink); }
+  .wrap{ max-width:1000px; margin:0 auto; padding:28px 20px 80px; }
+  .head{ border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:26px; }
+  .eyebrow{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.18em; color:var(--accent); text-transform:uppercase; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  .head h1{ margin:0; font-size:26px; font-weight:700; letter-spacing:-.01em; }
+  .head .sub{ color:var(--ink-dim); font-size:13.5px; margin-top:6px; max-width:720px; line-height:1.55; }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow-card); padding:20px; position:relative; overflow:hidden; margin-bottom:16px; }
+  .card::before{ content:''; position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), var(--accent-dim) 60%, transparent); }
+  .card h2{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.1em; color:var(--ink-dim); text-transform:uppercase; margin:0 0 14px; font-weight:500; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; }
+  label{ display:block; font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.05em; color:var(--ink-dim); margin-bottom:6px; text-transform:uppercase; }
+  .row label{ text-transform:none; font-size:12.5px; letter-spacing:0; font-family:'IBM Plex Sans', sans-serif; color:var(--ink); display:flex; align-items:center; gap:7px; margin:0; font-weight:500; }
+  input[type=number], select, input[type=file]{ width:100%; background:var(--panel); border:1px solid var(--line-bright); border-radius:6px; color:var(--ink); font-family:'IBM Plex Mono', monospace; font-size:13px; font-weight:500; padding:9px 10px; transition:border-color .15s ease, box-shadow .15s ease; }
+  input[type=number]:focus, select:focus{ outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  input[type=checkbox]{ width:16px; height:16px; accent-color:var(--accent); margin:0; }
+  button{ background:var(--accent); color:var(--accent-ink); border:none; border-radius:6px; font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:12px; letter-spacing:.04em; padding:11px 16px; cursor:pointer; text-transform:uppercase; transition:filter .15s ease, transform .1s ease; box-shadow:0 1px 2px rgba(37,99,235,.25); }
+  button:hover:not(:disabled){ filter:brightness(1.08); }
+  button:active:not(:disabled){ transform:scale(.99); }
+  button.alt{ background:var(--panel); color:var(--ink); border:1px solid var(--line-bright); font-weight:500; box-shadow:none; }
+  button.alt:hover:not(:disabled){ border-color:var(--accent); color:var(--accent); background:#eef4ff; filter:none; }
+  button:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; }
+  canvas{ display:block; width:100%; border-radius:6px; background:#fff; touch-action:none; }
+  #gl{ aspect-ratio:4 / 3; background:linear-gradient(#eef1f6, #dfe5ee); border:1px solid var(--line); }
+  #cv2{ image-rendering:pixelated; aspect-ratio:1 / 1; max-width:640px; margin:0 auto; border:1px solid var(--line); }
+  .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  .meter{ height:6px; background:var(--canvas); border-radius:4px; overflow:hidden; flex:1; min-width:120px; }
+  .meter > i{ display:block; height:100%; width:0; background:var(--accent); }
+  .note{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-dim); margin-top:10px; line-height:1.65; }
+  .note b{ color:var(--ink); font-weight:600; }
+  .err{ color:var(--red); }
+  .legend span{ display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Penampil STL + proyeksi bayangan</h1>
-  <p class="sub">Muat file <b>badan.stl</b> (dan opsional tutup &amp; gambar sumber). Bayangan dihitung dengan melacak sinar dari titik lampu menembus model STL yang sebenarnya, jadi tebal dinding, tiang, dan lubang ikut diperhitungkan. Semua berjalan di perangkatmu.</p>
+<nav class="topnav" aria-label="Navigasi utama">
+  <a class="brand" href="index.html"><span class="dot"></span><span class="txt">Shadow Art</span></a>
+  <div class="links">
+    <a href="index.html">Beranda</a>
+    <a href="persegi.html">Persegi</a>
+    <a href="silinder.html">Silinder</a>
+    <a href="lihat-stl.html" aria-current="page">Penampil STL</a>
+  </div>
+</nav>
+<div class="wrap">
+  <div class="head">
+    <div class="eyebrow"><span class="dot"></span>Penampil mandiri · WebGL + ray tracing</div>
+    <h1>Penampil STL &amp; proyeksi bayangan</h1>
+    <div class="sub">Muat <b>badan.stl</b> (dan opsional tutup &amp; gambar sumber). Bayangan dihitung dengan melacak sinar dari titik lampu menembus model STL yang sebenarnya, jadi tebal dinding, tiang, dan lubang ikut diperhitungkan. Semua berjalan di perangkatmu.</div>
+  </div>
 
   <div class="card">
-    <h2>1 · Berkas</h2>
+    <h2>01 · Berkas</h2>
     <div class="grid">
       <div><label>Badan (.stl) — wajib</label><input type="file" id="fBadan" accept=".stl" /></div>
       <div><label>Tutup (.stl) — opsional</label><input type="file" id="fTutup" accept=".stl" /></div>
@@ -46,7 +89,7 @@
   </div>
 
   <div class="card">
-    <h2>2 · Tampilan 3D</h2>
+    <h2>02 · Tampilan 3D</h2>
     <canvas id="gl"></canvas>
     <div class="row">
       <label style="margin:0"><input type="checkbox" id="cLantai" checked /> Lantai bayangan</label>
@@ -58,7 +101,7 @@
   </div>
 
   <div class="card">
-    <h2>3 · Proyeksi bayangan</h2>
+    <h2>03 · Proyeksi bayangan</h2>
     <div class="grid">
       <div><label>Tinggi LED (mm, dari z model)</label><input type="number" id="pLed" step="0.1" /></div>
       <div><label>LED di atas ujung tiang (mm)</label><input type="number" id="pSeat" step="0.5" value="5.5" /></div>
@@ -76,7 +119,7 @@
   </div>
 
   <div class="card">
-    <h2>4 · Hasil</h2>
+    <h2>04 · Hasil</h2>
     <div class="row" style="margin:0 0 10px">
       <select id="mode" style="max-width:260px"><option value="b">Bayangan</option><option value="g">Gambar sumber (diskalakan)</option><option value="s">Selisih bayangan vs gambar</option></select>
       <button class="alt" id="bUnduh" disabled>Unduh PNG</button>
@@ -85,7 +128,7 @@
     <canvas id="cv2" width="384" height="384"></canvas>
     <div class="note" id="metrik"></div>
   </div>
-</main>
+</div>
 
 <script>
 'use strict';

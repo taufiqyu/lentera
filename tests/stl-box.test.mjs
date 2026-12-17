@@ -138,3 +138,27 @@ test('header STL berisi ASCII saja dan ≤ 80 byte', () => {
   const head = u8.slice(0, 80);
   assert.ok(head.every(b => b === 0 || (b >= 0x20 && b < 0x7f)));
 });
+
+test('penopangAtap: atap datar 100 mm diberi penopang tiap ≤ 30 mm dan turun ke lantai', async () => {
+  const { penopangAtap, bentangAtapMaks } = await import('../js/core/islands.js');
+  const W = 200, H = 80, ppc = 20, gw = W + 4, f = new Uint8Array(gw * (H + 4));
+  for (let y = 10; y < 16; y++) for (let x = 20; x < 180; x++) f[(y + 2) * gw + x + 2] = 255;      // pita datar 80 mm di udara
+  for (let x = 0; x < W; x++) for (let y = H - 3; y < H; y++) f[(y + 2) * gw + x + 2] = 255;          // lantai
+  const sebelum = bentangAtapMaks(f, W, H, ppc);
+  const r = penopangAtap(f, W, H, { ppc, maxSpanMm: 30, widthMm: 1.2 });
+  const sesudah = bentangAtapMaks(f, W, H, ppc);
+  assert.ok(Math.abs(sebelum - 80) < 0.6, 'sebelum ' + sebelum);
+  assert.equal(r.penopang, 2);                       // ceil(80/30) - 1
+  assert.ok(sesudah <= 30.5, 'sesudah ' + sesudah);
+});
+
+test('penopangAtap wrapX: pita melingkar penuh → penopang tersebar keliling', async () => {
+  const { penopangAtap, bentangAtapMaks } = await import('../js/core/islands.js');
+  const W = 600, H = 60, ppc = 20, gw = W + 4, f = new Uint8Array(gw * (H + 4));
+  for (let y = 10; y < 14; y++) for (let x = 0; x < W; x++) f[(y + 2) * gw + x + 2] = 255;
+  for (let x = 0; x < W; x++) f[(H - 1 + 2) * gw + x + 2] = 255;
+  const r = penopangAtap(f, W, H, { ppc, maxSpanMm: 30, wrapX: true, collect: true });
+  assert.equal(r.penopang, Math.ceil(300 / 30) - 1);   // keliling 300 mm
+  assert.equal(r.segs.length, r.penopang);
+  assert.ok(r.segs.every(([c, q0, q1]) => q1 >= H - 2 && q0 === 14));
+});

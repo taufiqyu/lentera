@@ -96,3 +96,49 @@ export function bentangAtapMaks(field, pxW, pxH, ppc) {
   }
   return best * 10 / ppc;
 }
+
+// Penopang atap: baris atap lubang (piksel putih dengan pejal di atasnya) yang lebih panjang dari maxSpanMm diberi penopang
+// vertikal setiap ≤ maxSpanMm; tiap penopang turun ke pejal di bawahnya (atau ke baris dasar).
+export function penopangAtap(field, pxW, pxH, { ppc, maxSpanMm = 30, widthMm = 1.2, wrapX = false, collect = false }) {
+  const gw = pxW + 4, at = (p, q) => (q + 2) * gw + (p + 2);
+  const maxPx = Math.max(2, Math.round(maxSpanMm * ppc / 10)), r = Math.max(1, Math.round(widthMm * ppc / 10 / 2));
+  const stat = { penopang: 0, segs: [] };
+  const roof = new Uint8Array(pxW);
+  for (let q = 1; q < pxH; q++) {
+    let ada = false;
+    for (let p = 0; p < pxW; p++) { const v = (field[at(p, q)] < 128 && field[at(p, q - 1)] >= 128) ? 1 : 0; roof[p] = v; if (v) ada = true; }
+    if (!ada) continue;
+    const runs = [];
+    let start = 0;
+    if (wrapX) { start = roof.indexOf(0); if (start < 0) { runs.push([0, pxW]); start = -1; } }
+    if (start >= 0) {
+      let p0 = -1, len = 0;
+      for (let i = 0; i < pxW; i++) {
+        const p = (start + i) % pxW;
+        if (roof[p]) { if (p0 < 0) p0 = p; len++; } else { if (len) runs.push([p0, len]); p0 = -1; len = 0; }
+      }
+      if (len) runs.push([p0, len]);
+    }
+    for (const [p0, len] of runs) {
+      if (len <= maxPx) continue;
+      const k = Math.ceil(len / maxPx) - 1;
+      for (let i = 1; i <= k; i++) {
+        let c = p0 + Math.round(len * i / (k + 1));
+        if (wrapX) c = ((c % pxW) + pxW) % pxW; else if (c >= pxW) continue;
+        let qEnd = q;
+        for (let qq = q; qq < pxH; qq++) {
+          if (qq > q && field[at(c, qq)] >= 128) break;
+          for (let dp = -r; dp <= r; dp++) {
+            let pp = c + dp;
+            if (pp < 0 || pp >= pxW) { if (!wrapX) continue; pp = (pp + pxW) % pxW; }
+            field[at(pp, qq)] = 255;
+          }
+          qEnd = qq;
+        }
+        stat.penopang++;
+        if (collect) stat.segs.push([c, q, qEnd]);
+      }
+    }
+  }
+  return stat;
+}

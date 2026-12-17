@@ -1,302 +1,121 @@
 <!DOCTYPE html>
-<html lang="id" data-bs-theme="light">
+<html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shadow Art — Cetak Siluet Solid Pro</title>
-
-  <!-- Bootstrap 5 CSS -->
-  <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-    rel="stylesheet"
-  />
-  <!-- Bootstrap Icons -->
-  <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-    rel="stylesheet"
-  />
-  <!-- Google Fonts -->
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
-  />
-
-  <style>
-
-    :root {
-      --bg: #eef1f5;
-      --panel: #ffffff;
-      --panel-raised: #f7f9fb;
-      --line: #dde3ea;
-      --line-bright: #c3ccd8;
-      --ink: #17212e;
-      --ink-dim: #57687a;
-      --ink-faint: #93a2b3;
-      --accent: #2563eb;
-      --accent-dim: #bcd0f7;
-      --radius: 8px;
-      --shadow-card: 0 1px 2px rgba(23,33,46,.04), 0 1px 8px rgba(23,33,46,.05);
-    }
-
-    * { box-sizing: border-box; }
-
-    html, body {
-      min-height: 100%;
-      margin: 0;
-      color: var(--ink);
-      font-family: "IBM Plex Sans", sans-serif;
-      -webkit-font-smoothing: antialiased;
-      background:
-        linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
-        linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
-        var(--bg);
-    }
-
-    ::selection { background: var(--accent-dim); color: var(--ink); }
-
-    .container {
-      max-width: 960px !important;
-      padding-top: 34px !important;
-      padding-bottom: 64px !important;
-    }
-
-    .hero {
-      border-bottom: 1px solid var(--line) !important;
-      padding-bottom: 22px !important;
-      margin-bottom: 28px !important;
-    }
-
-    .eyebrow {
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 11px;
-      letter-spacing: .18em;
-      color: var(--accent) !important;
-    }
-
-    .eyebrow .bg-warning {
-      background: var(--accent) !important;
-      box-shadow: 0 0 0 3px var(--accent-dim) !important;
-    }
-
-    h1, h5, .card-title {
-      color: var(--ink);
-      letter-spacing: -.015em;
-    }
-
-    .hero h1 {
-      font-size: clamp(25px, 4vw, 30px);
-      font-weight: 700;
-    }
-
-    .hero p {
-      max-width: 600px;
-      color: var(--ink-dim) !important;
-      font-size: 13.5px;
-      line-height: 1.6;
-    }
-
-    .text-secondary,
-    .text-secondary-emphasis {
-      color: var(--ink-dim) !important;
-    }
-
-    .ls-wide { letter-spacing: .1em; }
-
-    .shape-card {
-      position: relative;
-      display: block;
-      height: 100%;
-      overflow: hidden;
-      color: var(--ink) !important;
-      text-decoration: none;
-      background: var(--panel) !important;
-      border: 1px solid var(--line) !important;
-      border-radius: var(--radius) !important;
-      box-shadow: var(--shadow-card);
-      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-    }
-
-    .shape-card::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 auto;
-      height: 3px;
-      background: linear-gradient(90deg, var(--accent), var(--accent-dim) 60%, transparent);
-      opacity: 0;
-      transition: opacity .18s ease;
-    }
-
-    .shape-card:hover {
-      transform: translateY(-3px);
-      border-color: var(--accent) !important;
-      box-shadow: 0 8px 24px rgba(23,33,46,.09);
-      color: var(--ink) !important;
-    }
-
-    .shape-card:hover::before { opacity: 1; }
-
-    .shape-card .card-body { padding: 24px !important; }
-
-    .shape-card .icon-wrap {
-      width: 54px;
-      height: 54px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 8px;
-      background: #eef4ff;
-      border: 1px solid var(--accent-dim);
-      color: var(--accent);
-      font-size: 1.45rem;
-    }
-
-    .shape-card .card-title {
-      font-size: 18px;
-      font-weight: 700;
-    }
-
-    .shape-card .card-text {
-      color: var(--ink-dim) !important;
-      font-size: 12.5px;
-      line-height: 1.6;
-    }
-
-    .shape-card .text-warning {
-      color: var(--accent) !important;
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 11px;
-      letter-spacing: .02em;
-      text-transform: uppercase;
-    }
-
-    .badge {
-      padding: 6px 10px;
-      border-radius: 5px !important;
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: .04em;
-      background: #eef4ff !important;
-      color: var(--accent) !important;
-      border: 1px solid var(--accent-dim) !important;
-    }
-
-    footer {
-      border-color: var(--line) !important;
-      color: var(--ink-dim) !important;
-      font-size: 11px;
-      line-height: 1.7;
-    }
-
-    footer .text-body-tertiary {
-      color: var(--ink-faint) !important;
-    }
-
-    @media (max-width: 575.98px) {
-      .container {
-        padding: 26px 18px 44px !important;
-      }
-
-      .hero { margin-bottom: 24px !important; }
-      .shape-card .card-body { padding: 20px !important; }
-      .shape-card .icon-wrap { width: 48px; height: 48px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        scroll-behavior: auto !important;
-        transition-duration: .01ms !important;
-      }
-    }
-
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shadow Art — Lampu Proyeksi Bayangan</title>
+<link rel="stylesheet" href="css/nav.css" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+  :root{
+    --bg:           #eef1f5;
+    --panel:        #ffffff;
+    --panel-raised: #f7f9fb;
+    --canvas:       #eceff3;
+    --line:         #dde3ea;
+    --line-bright:  #c3ccd8;
+    --ink:          #17212e;
+    --ink-dim:      #57687a;
+    --ink-faint:    #93a2b3;
+    --accent:       #2563eb;
+    --accent-dim:   #bcd0f7;
+    --accent-ink:   #ffffff;
+    --red:          #dc2626;
+    --green:        #16a34a;
+    --radius:       8px;
+    --shadow-card:  0 1px 2px rgba(23,33,46,0.04), 0 1px 8px rgba(23,33,46,0.05);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 28px, var(--bg); color:var(--ink); font-family:'IBM Plex Sans', sans-serif; -webkit-font-smoothing:antialiased; }
+  ::selection{ background:var(--accent-dim); color:var(--ink); }
+  .wrap{ max-width:1100px; margin:0 auto; padding:28px 20px 80px; }
+  .head{ border-bottom:1px solid var(--line); padding-bottom:22px; margin-bottom:26px; }
+  .eyebrow{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.18em; color:var(--accent); text-transform:uppercase; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  .head h1{ margin:0; font-size:30px; font-weight:700; letter-spacing:-.01em; }
+  .head .sub{ color:var(--ink-dim); font-size:14.5px; margin-top:8px; max-width:720px; line-height:1.6; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow-card); padding:20px; position:relative; overflow:hidden; }
+  .panel::before{ content:''; position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), var(--accent-dim) 60%, transparent); }
+  .panel-label{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.1em; color:var(--ink-dim); text-transform:uppercase; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .step-num{ display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:4px; background:var(--accent); color:var(--accent-ink); font-size:9.5px; font-weight:700; }
+  .cards{ display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; margin-bottom:20px; }
+  @media (max-width: 860px){ .cards{ grid-template-columns:1fr; } }
+  a.card{ display:flex; flex-direction:column; text-decoration:none; color:inherit; transition:transform .12s ease, box-shadow .15s ease, border-color .15s ease; }
+  a.card:hover{ transform:translateY(-2px); border-color:var(--accent); box-shadow:0 2px 14px rgba(37,99,235,.14); }
+  .card h2{ margin:2px 0 6px; font-size:18px; font-weight:700; }
+  .card p{ margin:0 0 14px; color:var(--ink-dim); font-size:13.5px; line-height:1.6; flex:1; }
+  .card .go{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); font-weight:600; }
+  .tag{ display:inline-block; font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.05em; color:var(--accent); background:#eef4ff; border:1px solid var(--accent-dim); border-radius:4px; padding:2px 7px; margin:0 5px 6px 0; text-transform:uppercase; }
+  .two{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width: 860px){ .two{ grid-template-columns:1fr; } }
+  ol.steps, ul.plain{ margin:0; padding-left:20px; color:var(--ink); font-size:13.5px; line-height:1.75; }
+  ul.plain li::marker{ color:var(--accent); }
+  .note{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-dim); line-height:1.7; margin-top:12px; }
+  .note b{ color:var(--ink); font-weight:600; }
+</style>
 </head>
 <body>
-  <div class="container py-5" style="max-width: 960px;">
-
-    <!-- Header -->
-    <div class="hero pb-4 mb-5">
-      <div class="eyebrow text-warning text-uppercase fw-medium d-flex align-items-center gap-2 mb-2">
-        <span
-          class="d-inline-block rounded-circle bg-warning"
-          style="width:6px; height:6px; box-shadow:0 0 8px var(--bs-warning);"
-        ></span>
-        Siluet Solid · Web Worker Engine
-      </div>
-      <h1 class="fw-bold display-6 mb-2">Shadow Art — Deteksi Siluet Pro</h1>
-      <p class="text-secondary mb-0" style="max-width: 600px;">
-        Pemetaan terbalik (<em>inverse projection</em>) dengan
-        <em>background-processing</em>. Ekspor paket manufaktur komparatif siap
-        produksi.
-      </p>
-    </div>
-
-    <!-- Section Label -->
-    <div class="d-flex align-items-center justify-content-between mb-4">
-      <h5 class="text-uppercase text-secondary-emphasis fw-semibold mb-0 small ls-wide">
-        <i class="bi bi-grid-3x3-gap me-2"></i>Pilih Bentuk Siluet
-      </h5>
-      <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">
-        2 tersedia
-      </span>
-    </div>
-
-    <!-- Shape Cards -->
-    <div class="row g-4 mb-5">
-      <!-- Persegi -->
-      <div class="col-12 col-sm-6">
-        <a href="persegi.html" class="shape-card d-block card bg-body-tertiary border">
-          <div class="card-body p-4">
-            <div class="icon-wrap mb-3">
-              <i class="bi bi-square-fill"></i>
-            </div>
-            <h5 class="card-title fw-bold mb-1">Persegi</h5>
-            <p class="card-text text-secondary small mb-3">
-              Siluet berbentuk persegi — cocok untuk objek dengan tepi lurus dan sudut tegas.
-            </p>
-            <div class="d-flex align-items-center text-warning small fw-medium">
-              Mulai proses
-              <i class="bi bi-arrow-right ms-2"></i>
-            </div>
-          </div>
-        </a>
-      </div>
-
-      <!-- Silinder -->
-      <div class="col-12 col-sm-6">
-        <a href="silinder.html" class="shape-card d-block card bg-body-tertiary border">
-          <div class="card-body p-4">
-            <div class="icon-wrap mb-3">
-              <i class="bi bi-capsule"></i>
-            </div>
-            <h5 class="card-title fw-bold mb-1">Silinder</h5>
-            <p class="card-text text-secondary small mb-3">
-              Siluet berbentuk silinder — ideal untuk objek melengkung dan permukaan lengkung.
-            </p>
-            <div class="d-flex align-items-center text-warning small fw-medium">
-              Mulai proses
-              <i class="bi bi-arrow-right ms-2"></i>
-            </div>
-          </div>
-        </a>
-      </div>
-    </div>
-
-    <!-- Footer -->
-    <footer class="text-center text-secondary small pt-4 border-top border-secondary-subtle">
-      <p class="mb-1">
-        <i class="bi bi-shield-check me-1"></i>
-        Semua proses berjalan di sisi klien — tidak ada data yang dikirim ke server.
-      </p>
-      <p class="mb-0 text-body-tertiary">
-        &copy; 2026 Shadow Art &middot; Siluet Solid Pro
-      </p>
-    </footer>
-
+<nav class="topnav" aria-label="Navigasi utama">
+  <a class="brand" href="index.html"><span class="dot"></span><span class="txt">Shadow Art</span></a>
+  <div class="links">
+    <a href="index.html" aria-current="page">Beranda</a>
+    <a href="persegi.html">Persegi</a>
+    <a href="silinder.html">Silinder</a>
+    <a href="lihat-stl.html">Penampil STL</a>
   </div>
+</nav>
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow"><span class="dot"></span>Lampu proyeksi bayangan · tanpa server</div>
+      <h1>Shadow Art</h1>
+      <div class="sub">Ubah gambar hitam-putih menjadi pola dinding lampu yang memproyeksikan siluet tersebut. Hitung panel untuk kotak persegi atau pipa silinder, ekspor ke kertas (PNG, SVG, PDF A4 skala 1:1) atau langsung ke STL siap cetak 3D lengkap dengan ruang baterai dan tiang lampu, lalu periksa bayangannya sebelum mencetak.</div>
+    </div>
 
-  <!-- Bootstrap 5 JS Bundle -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
-  </script>
+    <div class="cards">
+      <a class="card panel" href="persegi.html">
+        <div class="panel-label"><span class="step-num">01</span>Bentuk kotak</div>
+        <h2>Persegi</h2>
+        <p>Empat dinding + alas opsional. Kompensasi tebal papan, tinggi panel otomatis dan dipangkas, PDF A4 vektor, serta ekspor STL badan + tutup.</p>
+        <div><span class="tag">PNG</span><span class="tag">SVG</span><span class="tag">PDF A4</span><span class="tag">STL</span></div>
+        <span class="go">Buka alat →</span>
+      </a>
+      <a class="card panel" href="silinder.html">
+        <div class="panel-label"><span class="step-num">02</span>Bentuk pipa</div>
+        <h2>Silinder</h2>
+        <p>Pola digulung mengelilingi pipa, dibagi segmen dengan tab lem, panel alas cakram, atau STL dinding poligon-N dengan jembatan otomatis.</p>
+        <div><span class="tag">PNG</span><span class="tag">SVG</span><span class="tag">PDF A4</span><span class="tag">STL</span></div>
+        <span class="go">Buka alat →</span>
+      </a>
+      <a class="card panel" href="lihat-stl.html">
+        <div class="panel-label"><span class="step-num">03</span>Periksa hasil</div>
+        <h2>Penampil STL</h2>
+        <p>Putar model 3D dan proyeksikan bayangannya dengan pelacakan sinar pada STL sebenarnya, lalu bandingkan dengan gambar sumber (angka kecocokan dan peta selisih).</p>
+        <div><span class="tag">WebGL</span><span class="tag">Ray tracing</span><span class="tag">Mandiri</span></div>
+        <span class="go">Buka penampil →</span>
+      </a>
+    </div>
+
+    <div class="two">
+      <div class="panel">
+        <div class="panel-label"><span class="step-num">★</span>Alur kerja</div>
+        <ol class="steps">
+          <li>Siapkan gambar hitam-putih (hitam = siluet yang jadi bayangan), idealnya persegi dan beresolusi tinggi.</li>
+          <li>Pilih <b>Persegi</b> atau <b>Silinder</b>, isi dimensi dan tinggi lampu, lalu render.</li>
+          <li>Untuk kertas: unduh PDF A4 dan cetak dengan skala 100%. Untuk cetak 3D: ekspor STL (badan, tutup, laporan).</li>
+          <li>Buka <b>Penampil STL</b>, muat badan.stl dan gambar sumber, hitung bayangan, dan cek angka kecocokannya sebelum mencetak.</li>
+        </ol>
+      </div>
+      <div class="panel">
+        <div class="panel-label"><span class="step-num">!</span>Perlu diketahui</div>
+        <ul class="plain">
+          <li>Semua perhitungan berjalan di perangkatmu; gambar tidak diunggah ke mana pun.</li>
+          <li>Pola di sisi tebal dihitung berlapis supaya tebal dinding tidak menggeser bayangan.</li>
+          <li>Pulau pejal dan atap lubang yang terlalu panjang diberi jembatan/penopang otomatis (dapat diatur).</li>
+          <li>Ukuran komponen (18650, TP4056, saklar) bisa disesuaikan di parameter lanjutan.</li>
+        </ul>
+        <div class="note"><b>Catatan:</b> hasil sudah lolos uji otomatis (mesh watertight, bayangan cocok ± 99% dengan gambar sumber), tetapi belum diuji di slicer dan printer. Periksa laporan dan peringatan di tiap ekspor sebelum mencetak.</div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
