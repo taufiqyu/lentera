@@ -1,0 +1,157 @@
+name: Build Android APK (Release)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Hanya jalan jika pesan commit mengandung "[build]" ATAU ditekan manual
+    if: contains(github.event.head_commit.message, '[build]') || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Cek secrets & folder web
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret $v belum diisi di Settings > Secrets and variables > Actions"
+              exit 1
+            fi
+          done
+          ls -la shadow-art
+          test -f shadow-art/index.html
+
+      - name: Sisipkan download shim
+        run: |
+          cat > shadow-art/download-shim.js <<'EOF'
+          (function () {
+            function isNative() {
+              return window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+            }
+            function isDl(a) {
+              return isNative() && a && a.hasAttribute && a.hasAttribute('download') && /^(blob:|data:)/.test(a.href);
+            }
+            async function handle(a) {
+              try {
+                var P = window.Capacitor.Plugins;
+                var blob = await (await fetch(a.href)).blob();
+                var base64 = await new Promise(function (res, rej) {
+                  var r = new FileReader();
+                  r.onload = function () { res(String(r.result).split(',')[1]); };
+                  r.onerror = rej;
+                  r.readAsDataURL(blob);
+                });
+                var name = a.getAttribute('download') || 'hasil';
+                var file = await P.Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+                await P.Share.share({ title: name, url: file.uri });
+              } catch (e) {
+                alert('Gagal menyimpan file: ' + e.message);
+              }
+            }
+            var origClick = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function () {
+              if (isDl(this)) return handle(this);
+              return origClick.apply(this, arguments);
+            };
+            HTMLAnchorElement.prototype.dispatchEvent = function (ev) {
+              if (ev && ev.type === 'click' && isDl(this)) { handle(this); return true; }
+              return EventTarget.prototype.dispatchEvent.call(this, ev);
+            };
+            document.addEventListener('click', function (e) {
+              var a = e.target.closest && e.target.closest('a[download]');
+              if (isDl(a)) { e.preventDefault(); handle(a); }
+            }, true);
+          })();
+          EOF
+          grep -q download-shim shadow-art/index.html || sed -i 's|<head>|<head><script src="download-shim.js"></script>|I' shadow-art/index.html
+          grep -c download-shim shadow-art/index.html
+
+      - name: Install & Inisialisasi Capacitor
+        run: |
+          if [ ! -f package.json ]; then
+            npm init -y
+          fi
+
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
+
+          # Ubah nama aplikasi & ID sesuai proyekmu
+          if [ ! -f capacitor.config.json ]; then
+            npx cap init "ShadowArt" "com.shadow.art" --web-dir shadow-art
+          fi
+
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Generate ikon (jika assets/icon-only.png ada)
+        run: |
+          if [ -f assets/icon-only.png ]; then
+            npm install -D @capacitor/assets
+            npx capacitor-assets generate --android
+          else
+            echo "assets/icon-only.png tidak ditemukan, pakai ikon bawaan"
+          fi
+
+      - name: Build Release APK (belum bertanda tangan)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Align & tanda tangani APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          UNSIGNED=$(find android/app/build/outputs/apk/release -name "*-unsigned.apk" | head -1)
+          echo "APK unsigned: $UNSIGNED"
+
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+          "$BT/zipalign" -v -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+
+          "$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.keystore" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out ShadowArt-release.apk \
+            "$RUNNER_TEMP/aligned.apk"
+
+          "$BT/apksigner" verify --verbose ShadowArt-release.apk
+
+          rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Upload APK ke Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShadowArt-release
+          path: ShadowArt-release.apk
