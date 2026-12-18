@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shadow Art — Cetak Siluet Solid Pro</title>
+<link rel="stylesheet" href="css/nav.css" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+
+  /* ============================================================
+     DESIGN TOKENS — tema terang, aksen biru presisi ("blueprint")
+     ============================================================ */
+  :root{
+    --bg:           #eef1f5;
+    --panel:        #ffffff;
+    --panel-raised: #f7f9fb;
+    --canvas:       #eceff3;
+    --line:         #dde3ea;
+    --line-bright:  #c3ccd8;
+    --ink:          #17212e;
+    --ink-dim:      #57687a;
+    --ink-faint:    #93a2b3;
+    --accent:       #2563eb;
+    --accent-dim:   #bcd0f7;
+    --accent-ink:   #ffffff;
+    --red:          #dc2626;
+    --green:        #16a34a;
+    --radius:       8px;
+    --shadow-card:  0 1px 2px rgba(23,33,46,0.04), 0 1px 8px rgba(23,33,46,0.05);
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; padding:0;
+    background:
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 28px,
+      var(--bg);
+    color:var(--ink);
+    font-family:'IBM Plex Sans', sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--accent-dim); color:var(--ink); }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:28px 20px 80px; }
+
+  /* ---------- Header ---------- */
+  .head{ border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:26px; }
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.18em;
+    color:var(--accent); text-transform:uppercase; margin-bottom:8px; display:flex; align-items:center; gap:8px;
+  }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  .head h1{ margin:0; font-size:26px; font-weight:700; letter-spacing:-.01em; color:var(--ink); }
+  .head .sub{ color:var(--ink-dim); font-size:13.5px; margin-top:6px; max-width:640px; line-height:1.55; }
+
+  /* ---------- Layout ---------- */
+  .layout{ display:grid; grid-template-columns:380px 1fr; gap:20px; align-items:start; }
+  @media (max-width: 960px){ .layout{ grid-template-columns:1fr; } }
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow-card);
+    padding:20px; position:relative; overflow:hidden;
+  }
+  .panel::before{
+    content:''; position:absolute; top:0; left:0; right:0; height:3px;
+    background:linear-gradient(90deg, var(--accent), var(--accent-dim) 60%, transparent);
+  }
+  .panel-label{
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.1em;
+    color:var(--ink-dim); text-transform:uppercase; margin-bottom:14px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .step-num{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:18px; height:18px; border-radius:4px; background:var(--accent); color:var(--accent-ink);
+    font-size:9.5px; font-weight:700; letter-spacing:0; flex-shrink:0;
+  }
+
+  /* upload dropzone */
+  .dropzone{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    width:100%; border:1.5px dashed var(--line-bright); border-radius:var(--radius);
+    padding:32px 16px; text-align:center; cursor:pointer; transition:all .15s ease;
+    background:var(--panel-raised);
+  }
+  .dropzone:hover, .dropzone.drag{ border-color:var(--accent); background:#eef4ff; }
+  .dropzone input{ display:none; }
+  .dropzone .icon{
+    flex-shrink:0; width:38px; height:38px; margin-bottom:12px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:50%; background:var(--panel); border:1px solid var(--line-bright);
+    color:var(--ink-faint); transition:all .15s ease;
+  }
+  .dropzone:hover .icon, .dropzone.drag .icon{ border-color:var(--accent); color:var(--accent); }
+  .dropzone .icon svg{ width:17px; height:17px; }
+  .dropzone .main-text{ font-family:'IBM Plex Mono', monospace; font-size:12.5px; color:var(--ink-dim); font-weight:500; }
+  .dropzone .sub-text{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-faint); margin-top:5px; max-width:260px; line-height:1.4; }
+
+  /* file loaded card */
+  .file-card{ display:none; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:var(--panel); }
+  .file-card.show{ display:block; }
+  .file-thumb{
+    background:var(--canvas);
+    background-image:
+      linear-gradient(45deg, var(--line) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--line) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--line) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--line) 75%);
+    background-size:14px 14px; background-position:0 0, 0 7px, 7px -7px, -7px 0px;
+    display:flex; align-items:center; justify-content:center; padding:14px; min-height:120px;
+  }
+  .file-thumb img{ max-width:100%; max-height:160px; display:block; border-radius:3px; box-shadow:0 1px 4px rgba(23,33,46,0.12); }
+  .file-info{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:11px 14px; border-top:1px solid var(--line); background:var(--panel-raised);
+  }
+  .file-info .details{ min-width:0; }
+  .file-info .fname{ font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .file-info .fmeta{ font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--ink-faint); margin-top:3px; }
+  .btn-change{
+    flex-shrink:0; background:var(--panel); border:1px solid var(--line-bright); color:var(--ink-dim);
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.03em;
+    border-radius:6px; padding:7px 12px; cursor:pointer; text-transform:uppercase; transition:all .15s ease;
+  }
+  .btn-change:hover{ border-color:var(--accent); color:var(--accent); }
+
+  .section-divider{ height:1px; background:var(--line); margin:18px 0; }
+
+  .field-grid{ display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  .field label{ display:block; font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.05em; color:var(--ink-dim); margin-bottom:6px; text-transform:uppercase; }
+  .field label .unit{ color:var(--accent); font-weight:600; }
+  .field input[type=number]{
+    width:100%; background:var(--panel); border:1px solid var(--line-bright); border-radius:6px;
+    color:var(--ink); font-family:'IBM Plex Mono', monospace; font-size:13.5px; font-weight:500;
+    padding:9px 10px; transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  .field input[type=number]:focus{ outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  .field input[type=range]{ width:100%; accent-color:var(--accent); }
+  .field .range-val{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--accent); font-weight:600; float:right; }
+
+  .toggle-row{
+    display:flex; align-items:center; gap:9px;
+    font-size:13px; font-weight:500; color:var(--ink); cursor:pointer; user-select:none;
+  }
+  .toggle-row input[type=checkbox]{
+    width:16px; height:16px; accent-color:var(--accent); cursor:pointer; margin:0;
+  }
+
+  .btn-render{
+    width:100%; background:var(--accent); color:var(--accent-ink); border:none; border-radius:6px;
+    font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:12.5px; letter-spacing:.04em;
+    padding:12px; cursor:pointer; margin-top:18px; text-transform:uppercase;
+    transition:filter .15s ease, transform .1s ease; box-shadow:0 1px 2px rgba(37,99,235,0.25);
+  }
+  .btn-render:hover:not(:disabled){ filter:brightness(1.08); }
+  .btn-render:active:not(:disabled){ transform:scale(.99); }
+  .btn-render:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; }
+
+  .meta-line{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-dim); margin-top:12px; line-height:1.65; }
+  .meta-line b{ color:var(--ink); font-weight:600; }
+  .info-box { background: #eef4ff; border: 1px solid var(--accent-dim); border-radius: 6px; padding: 10px 12px; font-size: 11.5px; color: var(--accent); font-weight: 500; margin-top: 12px; }
+
+  /* ---------- Export bar ---------- */
+  .export-bar{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+  .btn-export{
+    background:var(--panel); border:1px solid var(--line-bright); color:var(--ink);
+    font-family:'IBM Plex Mono', monospace; font-weight:500; font-size:11px; letter-spacing:.02em;
+    padding:11px 8px; border-radius:6px; cursor:pointer; text-transform:uppercase; transition:all .15s ease;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .btn-export:hover:not(:disabled){ border-color:var(--accent); color:var(--accent); background:#eef4ff; }
+  .btn-export:disabled{ opacity:.35; cursor:not-allowed; }
+  .btn-export.full{ grid-column:1 / -1; }
+  .btn-export.highlight{ border-color:var(--accent); color:var(--accent); background:#eef4ff; }
+  .btn-export.highlight:hover:not(:disabled){ border-color:var(--accent); background:#e3edff; }
+
+  /* ---------- Preview ---------- */
+  .preview-empty{
+    border:1px dashed var(--line-bright); border-radius:var(--radius); padding:70px 24px;
+    text-align:center; color:var(--ink-faint); font-family:'IBM Plex Mono', monospace; font-size:12.5px; line-height:1.7;
+    background:var(--panel);
+  }
+  .stage-card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; margin-bottom:16px; box-shadow:var(--shadow-card); }
+  .stage-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; border-bottom:1px solid var(--line); background:var(--panel-raised);
+  }
+  .stage-name{ font-family:'IBM Plex Mono', monospace; font-size:11.5px; letter-spacing:.1em; font-weight:600; color:var(--ink); }
+  .stage-meta{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--ink-faint); }
+  .canvas-stage{
+    background:var(--canvas);
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:20px 20px; background-position:center;
+    padding:16px; display:flex; align-items:center; justify-content:center; overflow:auto;
+  }
+  .canvas-stage canvas,
+  .canvas-stage img{ max-width:100%; height:auto; display:block; border: 1px solid var(--line-bright); background:#fff; }
+
+  .preview-grid{ display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; margin-bottom:16px; }
+  @media (max-width: 700px){ .preview-grid{ grid-template-columns:1fr; } }
+  .side-card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow-card); }
+  .side-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); background:var(--panel-raised); }
+  .side-name{ display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono', monospace; font-size:11.5px; letter-spacing:.1em; font-weight:600; color:var(--ink); }
+  .side-name .swatch{ width:8px; height:8px; border-radius:2px; }
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--ink); border:1px solid var(--ink); color:#fff;
+    font-family:'IBM Plex Mono', monospace; font-size:12.5px; padding:11px 18px; border-radius:8px;
+    opacity:0; pointer-events:none; transition:all .25s ease; box-shadow:0 8px 24px rgba(23,33,46,0.25); z-index:50;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.warn{ background:#fef2f2; border-color:#fecaca; color:var(--red); }
+</style>
+</head>
+<body>
+<nav class="topnav" aria-label="Navigasi utama">
+  <a class="brand" href="index.html"><span class="dot"></span><span class="txt">Shadow Art</span></a>
+  <div class="links">
+    <a href="index.html">Beranda</a>
+    <a href="persegi.html" aria-current="page">Persegi</a>
+    <a href="silinder.html">Silinder</a>
+    <a href="lihat-stl.html">Penampil STL</a>
+  </div>
+</nav>
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow"><span class="dot"></span>Siluet Solid · Web Worker Engine</div>
+      <h1>Shadow Art — Deteksi Siluet Pro</h1>
+      <div class="sub">Pemetaan terbalik (inverse projection) dengan kurva vektor anti-alias. Ekspor paket manufaktur komparatif siap produksi langsung ke ZIP &amp; PDF A4.</div>
+    </div>
+
+    <div class="layout">
+      <div class="panel">
+
+        <div class="panel-label"><span class="step-num">01</span>Upload Gambar</div>
+        <label class="dropzone" id="dropzone">
+          <span class="icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4M12 4l-4 4M12 4l4 4"/>
+              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+            </svg>
+          </span>
+          <div class="main-text">Tap untuk pilih gambar</div>
+          <div class="sub-text">PNG / JPG, wajib berukuran persegi (1:1) dan siluet hitam-putih.</div>
+          <input type="file" id="fileInput" accept="image/*" />
+        </label>
+
+        <div class="file-card" id="fileCard">
+          <div class="file-thumb"><img id="thumbImg" alt="pratinjau" /></div>
+          <div class="file-info">
+            <div class="details">
+              <div class="fname" id="fname"></div>
+              <div class="fmeta" id="fmeta"></div>
+            </div>
+            <button type="button" class="btn-change" id="btnChange">Ganti</button>
+          </div>
+        </div>
+
+        <div class="info-box">
+          Penting: Pastikan desain yang diunggah berupa gambar kotak sempurna (rasio 1:1) dengan warna siluet murni hitam dan putih.
+        </div>
+
+        <div class="section-divider"></div>
+
+        <div class="panel-label"><span class="step-num">02</span>Dimensi Bingkai</div>
+        <div class="field-grid">
+          <div class="field"><label>Z (Tinggi) <span class="unit">cm</span></label><input type="number" id="dimZ" value="10" step="0.1" /></div>
+          <div class="field"><label>X (Lebar) <span class="unit">cm</span></label><input type="number" id="dimX" value="12" step="0.1" /></div>
+          <div class="field"><label>Y (Panjang) <span class="unit">cm</span></label><input type="number" id="dimY" value="16" step="0.1" /></div>
+        </div>
+        <div class="meta-line" id="tinggiPanelInfo" style="margin-top:8px;"></div>
+        <div class="field" style="margin-top:12px;">
+          <label>Resolusi Render <span class="unit">px/cm</span> <span class="range-val" id="resVal">100</span></label>
+          <input type="range" id="renderRes" min="20" max="100" step="5" value="100" />
+        </div>
+
+        <div class="section-divider"></div>
+
+        <div class="panel-label"><span class="step-num">03</span>Panel Alas (Opsional)</div>
+        <label class="toggle-row"><input type="checkbox" id="aktifkanAlas" /> Aktifkan panel Alas (dasar boks)</label>
+        <div class="meta-line" style="margin-top:6px;">Rumus proyeksi HANYA memetakan area di LUAR jejak boks (X×Y) ke dinding — area persis di tengah (di bawah/sekitar tiang lampu) selalu jadi blind spot yang tidak pernah tampil sebagai bayangan di panel manapun. Panel Alas berukuran X×Y ini berisi potongan langsung (bukan hasil proyeksi) dari bagian tengah gambar sumber, sebagai pengganti area yang hilang tersebut. Tidak ikut dikompensasi ketebalan papan — ukurannya selalu pas X×Y penuh.</div>
+
+        <div class="section-divider"></div>
+
+        <div class="panel-label"><span class="step-num">04</span>Ketebalan Papan</div>
+        <div class="field">
+          <label>Ketebalan Papan (Sambungan Polos) <span class="unit">mm</span></label>
+          <input type="number" id="ketebalanMm" value="0" step="0.1" min="0" />
+        </div>
+        <div class="meta-line" style="margin-top:6px;">Panel Kiri &amp; Kanan akan otomatis dikurangi ketebalan papan di kedua ujungnya (sambungan rata/polos). Hal ini dilakukan agar ketika panel dipasang, ukuran terluar kotak tetap presisi sesuai lebar dan panjang bingkai (X×Y).</div>
+
+                <label class="toggle-row" style="margin-top:12px;"><input type="checkbox" id="pangkasTinggi" checked /> Pangkas tinggi panel otomatis (ikuti titik hitam tertinggi)</label>
+        <div class="field" style="margin-top:8px;">
+          <label>Padding di atas titik hitam tertinggi <span class="unit">mm</span></label>
+          <input type="number" id="paddingMm" value="5" step="0.5" min="0" />
+        </div>
+        <div class="meta-line" style="margin-top:6px;">Tinggi dibuat seragam untuk semua panel dinding. Bagian atas yang dipangkas hanya berisi lubang, jadi bayangan tidak berubah. Panel Alas tidak ikut dipangkas.</div>
+
+        <button type="button" class="btn-render" id="btnProses" disabled>⚙ Deteksi &amp; Render Siluet</button>
+
+        <div class="meta-line" id="metaInfo" style="text-align: center; margin-top: 14px;"></div>
+
+        <div class="export-bar">
+          <button type="button" class="btn-export" id="btnPng" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Unduh PNG (ZIP)
+          </button>
+          <button type="button" class="btn-export" id="btnSvg" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Unduh SVG (ZIP)
+          </button>
+          <button type="button" class="btn-export full highlight" id="btnPdf" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6"/><path d="M9 15h1M9 12h6M9 18h6"/></svg>
+            Unduh PDF A4 (Skala 1:1)
+          </button>
+        </div>
+
+        <div class="panel-label" style="margin-top:26px;"><span class="step-num">05</span>Ekspor 3D (STL)</div>
+        <div class="meta-line" style="margin:0 0 10px;">Satu file badan terpadu (alas, 4 panel berlubang searah sinar, tiang lampu berlubang kabel, ruang rangkaian bersekat untuk 18650 + TP4056 Type-C + saklar 13×8) dan satu file tutup. Dimensi X/Y dari kolom di atas.</div>
+        <div class="field"><label>Z total — dari dasar tutup <span class="unit">mm</span></label><input type="number" id="stlZ" value="100" step="1" /></div>
+        <div class="field" style="margin-top:8px;"><label>Sisi USB-C &amp; saklar</label><select id="stlSisi"><option>Bawah</option><option>Atas</option><option>Kanan</option><option>Kiri</option></select></div>
+        <details style="margin-top:10px;"><summary style="cursor:pointer;font-size:13px;">Parameter lanjutan (sudah terisi default)</summary>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+            <div class="field"><label>Tebal panel <span class="unit">mm</span></label><input type="number" id="stlTPanel" value="2" step="0.1" /></div><div class="field"><label>Tebal alas <span class="unit">mm</span></label><input type="number" id="stlTPlate" value="2.4" step="0.1" /></div>
+            <div class="field"><label>Tebal tutup <span class="unit">mm</span></label><input type="number" id="stlTLid" value="2.4" step="0.1" /></div><div class="field"><label>Tinggi ruang rangkaian <span class="unit">mm</span></label><input type="number" id="stlRuang" value="21" step="0.5" /></div>
+            <div class="field"><label>Tebal dinding rim <span class="unit">mm</span></label><input type="number" id="stlRim" value="2" step="0.1" /></div><div class="field"><label>Diameter boss sekrup <span class="unit">mm</span></label><input type="number" id="stlBoss" value="8" step="0.5" /></div>
+            <div class="field"><label>Tiang Ø luar <span class="unit">mm</span></label><input type="number" id="stlPoleOD" value="8" step="0.5" /></div><div class="field"><label>Tiang Ø lubang kabel <span class="unit">mm</span></label><input type="number" id="stlPoleID" value="4" step="0.5" /></div>
+            <div class="field"><label>Baterai 18650: panjang <span class="unit">mm</span></label><input type="number" id="stlBattL" value="70" step="0.5" /></div><div class="field"><label>Baterai 18650: diameter <span class="unit">mm</span></label><input type="number" id="stlBattD" value="18.6" step="0.1" /></div><div class="field"><label>Modul TP4056: panjang <span class="unit">mm</span></label><input type="number" id="stlModL" value="28" step="0.5" /></div><div class="field"><label>Modul TP4056: lebar <span class="unit">mm</span></label><input type="number" id="stlModW" value="17" step="0.5" /></div><div class="field"><label>Lubang saklar: lebar <span class="unit">mm</span></label><input type="number" id="stlSwW" value="13" step="0.5" /></div><div class="field"><label>Lubang saklar: tinggi <span class="unit">mm</span></label><input type="number" id="stlSwH" value="8" step="0.5" /></div>
+            <div class="field"><label>LED di atas ujung tiang <span class="unit">mm</span></label><input type="number" id="stlSeat" value="5.5" step="0.5" /></div><div class="field"><label>Lubang pilot sekrup <span class="unit">mm</span></label><input type="number" id="stlPilot" value="2.5" step="0.1" /></div>
+            <div class="field"><label>Lubang sekrup di tutup <span class="unit">mm</span></label><input type="number" id="stlClear" value="3.4" step="0.1" /></div><div></div>
+            <div class="field"><label>Penopang atap: bentang maks <span class="unit">mm (0 = mati)</span></label><input type="number" id="stlAtap" value="30" step="1" min="0" /></div>
+            <div class="field"><label>Bed X <span class="unit">mm</span></label><input type="number" id="stlBedX" value="220" step="1" /></div><div class="field"><label>Bed Y <span class="unit">mm</span></label><input type="number" id="stlBedY" value="220" step="1" /></div>
+            <div class="field"><label>Tinggi maks bed <span class="unit">mm</span></label><input type="number" id="stlBedZ" value="250" step="1" /></div>
+          </div>
+        </details>
+        <button type="button" class="btn-render" id="btnStl" disabled style="margin-top:14px;">🧊 Ekspor STL (badan + tutup)</button>
+        <div class="meta-line" style="margin-top:8px;"><a href="lihat-stl.html" target="_blank" rel="noopener">Buka penampil STL &amp; proyeksi bayangan ↗</a> — muat berkas badan.stl hasil ekspor untuk melihat bayangannya.</div>
+        <div class="meta-line" id="stlInfo" style="margin-top:12px;"></div>
+        <div class="export-bar" id="stlDl" style="display:none;">
+          <button type="button" class="btn-export highlight" id="btnStlBadan">⬇ Badan (.stl)</button>
+          <button type="button" class="btn-export highlight" id="btnStlTutup">⬇ Tutup (.stl)</button>
+          <button type="button" class="btn-export" id="btnStlLaporan">⬇ Laporan (.txt)</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="stage-card" id="previewCard" style="display:none;">
+          <div class="stage-head">
+            <div class="stage-name">MASK BINER SUMBER</div>
+            <div class="stage-meta" id="previewMeta"></div>
+          </div>
+          <div class="canvas-stage"><canvas id="viewCanvas" style="max-height: 240px; border:none;"></canvas></div>
+        </div>
+
+        <div id="emptyPreview" class="preview-empty">
+          Belum ada hasil.<br/>Upload gambar lalu tekan <b style="color:var(--ink-dim)">Deteksi &amp; Render Siluet</b>.
+        </div>
+
+        <div id="polaPreviewArea"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script type="module" src="js/persegi.js"></script>
+</body>
+</html>

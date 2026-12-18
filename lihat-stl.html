@@ -50,8 +50,8 @@
   button.alt:hover:not(:disabled){ border-color:var(--accent); color:var(--accent); background:#eef4ff; filter:none; }
   button:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; }
   canvas{ display:block; width:100%; border-radius:6px; background:#fff; touch-action:none; }
-  #gl{ aspect-ratio:4 / 3; background:linear-gradient(#eef1f6, #dfe5ee); border:1px solid var(--line); }
-  #cv2{ image-rendering:pixelated; aspect-ratio:1 / 1; max-width:640px; margin:0 auto; border:1px solid var(--line); }
+  #gl, #gl2{ aspect-ratio:4 / 3; background:linear-gradient(#eef1f6, #dfe5ee); border:1px solid var(--line); }
+  #cv2{ image-rendering:auto; aspect-ratio:1 / 1; max-width:640px; margin:0 auto; border:1px solid var(--line); }
   .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:12px; }
   .meter{ height:6px; background:var(--canvas); border-radius:4px; overflow:hidden; flex:1; min-width:120px; }
   .meter > i{ display:block; height:100%; width:0; background:var(--accent); }
@@ -92,10 +92,13 @@
   <div class="card">
     <h2>02 · Tampilan 3D</h2>
     <canvas id="gl"></canvas>
+    <canvas id="gl2" style="display:none"></canvas>
+    <div class="note" id="glMsg"></div>
     <div class="row">
       <label style="margin:0"><input type="checkbox" id="cLantai" checked /> Lantai bayangan</label>
       <label style="margin:0"><input type="checkbox" id="cLampu" checked /> Titik lampu</label>
       <label style="margin:0"><input type="checkbox" id="cTutup" checked /> Tutup</label>
+      <label style="margin:0"><input type="checkbox" id="cMode2D" /> Mode 2D (jika 3D kosong)</label>
       <button class="alt" id="bReset">Reset kamera</button>
     </div>
     <div class="note">Geser = putar · cubit / roda = zoom · dua jari / klik kanan geser = pindah.</div>
@@ -108,7 +111,7 @@
       <div><label>LED di atas ujung tiang (mm)</label><input type="number" id="pSeat" step="0.5" value="5.5" /></div>
       <div><label>Bidang bayangan z (mm)</label><input type="number" id="pPlane" step="0.5" value="-3" /></div>
       <div><label>Setengah lebar area (mm)</label><input type="number" id="pHalf" step="10" /></div>
-      <div><label>Resolusi</label><select id="pRes"><option>256</option><option selected>384</option><option>512</option></select></div>
+      <div><label>Resolusi bayangan (piksel per sisi)</label><select id="pRes"><option>256</option><option>384</option><option selected>512</option><option>768</option><option>1024</option><option>1536</option></select></div>
       <div><label>Ukuran LED (mm, 0 = titik)</label><input type="number" id="pLedSize" step="0.5" value="0" min="0" /></div>
     </div>
     <div class="row">
@@ -340,35 +343,53 @@ $('pSeat').addEventListener('input', () => { if (model) { $('pLed').value = (mod
 $('pPlane').addEventListener('input', () => { if (model) { const led = parseFloat($('pLed').value), plane = parseFloat($('pPlane').value); $('pHalf').value = Math.round(4 * (led - plane)); } });
 $('pLed').addEventListener('input', () => { if (model) { const led = parseFloat($('pLed').value), plane = parseFloat($('pPlane').value); $('pHalf').value = Math.round(4 * (led - plane)); gambar(); } });
 
-/* ---------------- WebGL ---------------- */
-const canvas = $('gl');
-const gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true }) || canvas.getContext('experimental-webgl');
-let progMesh, progTex, progPt, bufBadan = null, bufTutup = null, texLantai = null;
+/* ---------------- Tampilan 3D: WebGL + cadangan Canvas 2D ---------------- */
+const cvGL = $('gl'), cv2D = $('gl2');
+let gl = null, glGagal = '', progMesh, progTex, progPt, bufBadan = null, bufTutup = null, texLantai = null, texCanvas = null;
 const kam = { az: -0.9, el: 0.55, dist: 400, tx: 0, ty: 0, tz: 0 };
-function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
-function prog(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
-if (!gl) { $('infoModel').innerHTML += ' <span class="err">WebGL tidak tersedia — tampilan 3D dimatikan, proyeksi bayangan tetap bisa dihitung.</span>'; }
-else {
-  progMesh = prog('attribute vec3 aPos;attribute vec3 aNor;uniform mat4 uMVP;uniform mat3 uNM;varying vec3 vN;void main(){vN=uNM*aNor;gl_Position=uMVP*vec4(aPos,1.0);}',
-    'precision mediump float;uniform vec3 uCol;varying vec3 vN;void main(){float l=0.35+0.65*abs(normalize(vN).z);gl_FragColor=vec4(uCol*l,1.0);}');
-  progTex = prog('attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uMVP;varying vec2 vUV;void main(){vUV=aUV;gl_Position=uMVP*vec4(aPos,1.0);}',
-    'precision mediump float;uniform sampler2D uTex;varying vec2 vUV;void main(){gl_FragColor=texture2D(uTex,vUV);}');
-  progPt = prog('attribute vec3 aPos;uniform mat4 uMVP;void main(){gl_Position=uMVP*vec4(aPos,1.0);gl_PointSize=11.0;}',
-    'precision mediump float;void main(){gl_FragColor=vec4(1.0,0.85,0.1,1.0);}');
-  gl.enable(gl.DEPTH_TEST);
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader gagal'); return s; }
+function prog(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link gagal'); return p; }
+try {
+  gl = cvGL.getContext('webgl', { antialias: true }) || cvGL.getContext('experimental-webgl');
+  if (!gl) glGagal = 'konteks WebGL tidak tersedia (mungkin diblokir peramban, mis. Shields/anti-fingerprinting)';
+  else {
+    progMesh = prog('attribute vec3 aPos;attribute vec3 aNor;uniform mat4 uMVP;uniform mat3 uNM;varying vec3 vN;void main(){vN=uNM*aNor;gl_Position=uMVP*vec4(aPos,1.0);}',
+      'precision mediump float;uniform vec3 uCol;varying vec3 vN;void main(){float l=0.35+0.65*abs(normalize(vN).z);gl_FragColor=vec4(uCol*l,1.0);}');
+    progTex = prog('attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uMVP;varying vec2 vUV;void main(){vUV=aUV;gl_Position=uMVP*vec4(aPos,1.0);}',
+      'precision mediump float;uniform sampler2D uTex;varying vec2 vUV;void main(){gl_FragColor=texture2D(uTex,vUV);}');
+    progPt = prog('attribute vec3 aPos;uniform mat4 uMVP;void main(){gl_Position=uMVP*vec4(aPos,1.0);gl_PointSize=11.0;}',
+      'precision mediump float;void main(){gl_FragColor=vec4(1.0,0.85,0.1,1.0);}');
+    gl.enable(gl.DEPTH_TEST);
+    cvGL.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glGagal = 'konteks WebGL hilang'; setMode2D(true, 'Konteks WebGL hilang — beralih ke mode 2D.'); });
+  }
+} catch (err) { gl = null; glGagal = 'WebGL gagal dimulai: ' + err.message; }
+function modeSekarang2D() { return $('cMode2D').checked || !gl; }
+function setMode2D(on, pesan) {
+  $('cMode2D').checked = on;
+  cvGL.style.display = on ? 'none' : ''; cv2D.style.display = on ? '' : 'none';
+  $('glMsg').innerHTML = pesan ? `<span class="err">${pesan}</span>` : '';
+  gambar();
 }
+if (!gl) setTimeout(() => setMode2D(true, `3D (WebGL) tidak aktif: ${glGagal}. Memakai mode 2D cadangan — tetap bisa diputar, hanya lebih lambat.`), 0);
+
 function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); return b; }
-function muatGLBadan() { if (!gl) return; bufBadan = { p: buf(model.tri), n: buf(normalsOf(model.tri)), count: model.tri.length / 3 }; gambar(); }
-function muatGLTutup() { if (!gl || !lid) return; bufTutup = { p: buf(lid.tri), n: buf(normalsOf(lid.tri)), count: lid.tri.length / 3 }; }
+function muatGLBadan() { if (gl) { try { bufBadan = { p: buf(model.tri), n: buf(normalsOf(model.tri)), count: model.tri.length / 3 }; } catch (e) { glGagal = e.message; } } gambar(); }
+function muatGLTutup() { if (gl && lid) { try { bufTutup = { p: buf(lid.tri), n: buf(normalsOf(lid.tri)), count: lid.tri.length / 3 }; } catch (e) { glGagal = e.message; } } }
 function perbaruiTeksturLantai() {
-  if (!gl || !hasil.n) return;
-  const n = hasil.n, px = new Uint8Array(n * n * 4);
+  if (!hasil.n) return;
+  const n = hasil.n, px = new Uint8ClampedArray(n * n * 4);
   for (let i = 0; i < n * n; i++) { const l = hasil.lit[i]; px[i * 4] = 60 + 195 * l; px[i * 4 + 1] = 62 + 185 * l; px[i * 4 + 2] = 85 + 120 * l; px[i * 4 + 3] = 255; }
-  if (!texLantai) texLantai = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texLantai);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  texCanvas = document.createElement('canvas'); texCanvas.width = n; texCanvas.height = n;
+  texCanvas.getContext('2d').putImageData(new ImageData(px, n, n), 0, 0);
+  if (gl) {
+    try {
+      if (!texLantai) texLantai = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texLantai);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } catch (e) { glGagal = e.message; }
+  }
   gambar();
 }
 function mulM(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
@@ -379,14 +400,23 @@ function lookAt(e, c, u) {
   const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
   return new Float32Array([xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1]);
 }
-function gambar() {
-  if (!gl) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+function kameraMatriks(w, h) {
+  const eye = [kam.tx + kam.dist * Math.cos(kam.el) * Math.cos(kam.az), kam.ty + kam.dist * Math.cos(kam.el) * Math.sin(kam.az), kam.tz + kam.dist * Math.sin(kam.el)];
+  const V = lookAt(eye, [kam.tx, kam.ty, kam.tz], [0, 0, 1]), P = persp(0.8, w / h, kam.dist * 0.02, kam.dist * 20);
+  return { V, M: mulM(P, V) };
+}
+function ukuranKanvas(cv) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return [w, h];
+}
+function gambar() { if (modeSekarang2D()) gambar2D(); else gambarGL(); }
+
+function gambarGL() {
+  const [w, h] = ukuranKanvas(cvGL);
   gl.viewport(0, 0, w, h); gl.clearColor(0.93, 0.95, 0.97, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!bufBadan) return;
-  const eye = [kam.tx + kam.dist * Math.cos(kam.el) * Math.cos(kam.az), kam.ty + kam.dist * Math.cos(kam.el) * Math.sin(kam.az), kam.tz + kam.dist * Math.sin(kam.el)];
-  const V = lookAt(eye, [kam.tx, kam.ty, kam.tz], [0, 0, 1]), P = persp(0.8, w / h, kam.dist * 0.02, kam.dist * 20), M = mulM(P, V);
+  const { V, M } = kameraMatriks(w, h);
   const NM = new Float32Array([V[0], V[1], V[2], V[4], V[5], V[6], V[8], V[9], V[10]]);
   const mesh = (b, col) => {
     gl.useProgram(progMesh);
@@ -411,6 +441,58 @@ function gambar() {
     const a = gl.getAttribLocation(progPt, 'aPos'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.POINTS, 0, 1); gl.deleteBuffer(b);
   }
 }
+
+// ---- cadangan: pelukis (painter's algorithm) di Canvas 2D ----
+function texTri(ctx, img, x0, y0, x1, y1, x2, y2, u0, v0, u1, v1, u2, v2) {
+  const d = u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1); if (Math.abs(d) < 1e-9) return;
+  ctx.save(); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath(); ctx.clip();
+  const a = (x0 * (v1 - v2) + x1 * (v2 - v0) + x2 * (v0 - v1)) / d, b = (y0 * (v1 - v2) + y1 * (v2 - v0) + y2 * (v0 - v1)) / d,
+    c = (u0 * (x1 - x2) + u1 * (x2 - x0) + u2 * (x0 - x1)) / d, dd = (u0 * (y1 - y2) + u1 * (y2 - y0) + u2 * (y0 - y1)) / d,
+    e = (u0 * (v1 * x2 - v2 * x1) + u1 * (v2 * x0 - v0 * x2) + u2 * (v0 * x1 - v1 * x0)) / d, f = (u0 * (v1 * y2 - v2 * y1) + u1 * (v2 * y0 - v0 * y2) + u2 * (v0 * y1 - v1 * y0)) / d;
+  ctx.setTransform(a, b, c, dd, e, f); ctx.drawImage(img, 0, 0); ctx.restore();
+}
+function gambar2D() {
+  const [w, h] = ukuranKanvas(cv2D), ctx = cv2D.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#e7ecf3'; ctx.fillRect(0, 0, w, h);
+  if (!model) return;
+  const { V, M } = kameraMatriks(w, h);
+  const proj = (x, y, z) => { const cw = M[3] * x + M[7] * y + M[11] * z + M[15]; if (cw < 1e-3) return null; return [(M[0] * x + M[4] * y + M[8] * z + M[12]) / cw * 0.5 * w + w / 2, h / 2 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / cw * 0.5 * h, (M[2] * x + M[6] * y + M[10] * z + M[14]) / cw]; };
+  if ($('cLantai').checked && texCanvas && hasil.n) {                       // lantai bertekstur: kisi 14×14 segitiga afin
+    const S = hasil.half, z = hasil.plane - 0.05, G = 14, n = texCanvas.width;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const xa = -S + 2 * S * i / G, xb = -S + 2 * S * (i + 1) / G, ya = S - 2 * S * j / G, yb = S - 2 * S * (j + 1) / G;
+      const P0 = proj(xa, ya, z), P1 = proj(xb, ya, z), P2 = proj(xb, yb, z), P3 = proj(xa, yb, z);
+      if (!P0 || !P1 || !P2 || !P3) continue;
+      const u0 = n * i / G, u1 = n * (i + 1) / G, v0 = n * j / G, v1 = n * (j + 1) / G;
+      texTri(ctx, texCanvas, P0[0], P0[1], P1[0], P1[1], P2[0], P2[1], u0, v0, u1, v0, u1, v1);
+      texTri(ctx, texCanvas, P0[0], P0[1], P2[0], P2[1], P3[0], P3[1], u0, v0, u1, v1, u0, v1);
+    }
+  }
+  const meshes = [[model.tri, [107, 148, 235]]]; if (lid && $('cTutup').checked) meshes.push([lid.tri, [158, 163, 173]]);
+  let tot = 0; for (const [t] of meshes) tot += t.length / 9;
+  const X = new Float32Array(tot * 3), Y = new Float32Array(tot * 3), D = new Float32Array(tot), SH = new Float32Array(tot), CI = new Uint8Array(tot), keep = [];
+  let k = 0;
+  meshes.forEach(([t], ci) => {
+    for (let i = 0; i < t.length; i += 9, k++) {
+      const a = proj(t[i], t[i + 1], t[i + 2]), b = proj(t[i + 3], t[i + 4], t[i + 5]), c = proj(t[i + 6], t[i + 7], t[i + 8]);
+      if (!a || !b || !c) continue;
+      const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2], vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+      const nzv = (V[2] * nx + V[6] * ny + V[10] * nz) / l;
+      X[k * 3] = a[0]; X[k * 3 + 1] = b[0]; X[k * 3 + 2] = c[0]; Y[k * 3] = a[1]; Y[k * 3 + 1] = b[1]; Y[k * 3 + 2] = c[1];
+      D[k] = (a[2] + b[2] + c[2]) / 3; SH[k] = 0.35 + 0.65 * Math.abs(nzv); CI[k] = ci; keep.push(k);
+    }
+  });
+  keep.sort((p, q) => D[q] - D[p]);
+  let last = -1;
+  for (const i of keep) {
+    const q = Math.round(SH[i] * 24) * 10 + CI[i];
+    if (q !== last) { const col = meshes[CI[i]][1], s = Math.round(SH[i] * 24) / 24; ctx.fillStyle = `rgb(${Math.round(col[0] * s)},${Math.round(col[1] * s)},${Math.round(col[2] * s)})`; last = q; }
+    ctx.beginPath(); ctx.moveTo(X[i * 3], Y[i * 3]); ctx.lineTo(X[i * 3 + 1], Y[i * 3 + 1]); ctx.lineTo(X[i * 3 + 2], Y[i * 3 + 2]); ctx.closePath(); ctx.fill();
+  }
+  if ($('cLampu').checked) { const p = proj(0, 0, parseFloat($('pLed').value) || 0); if (p) { ctx.fillStyle = '#f5c518'; ctx.beginPath(); ctx.arc(p[0], p[1], 6 * (w / 600 + 0.6), 0, 6.283); ctx.fill(); } }
+}
+
 function resetKamera() {
   if (!model) return; const b = model.bbox;
   kam.tx = (b[0] + b[3]) / 2; kam.ty = (b[1] + b[4]) / 2; kam.tz = (b[2] + b[5]) / 2;
@@ -418,31 +500,36 @@ function resetKamera() {
 }
 $('bReset').addEventListener('click', resetKamera);
 ['cLantai', 'cLampu', 'cTutup'].forEach(id => $(id).addEventListener('change', gambar));
+$('cMode2D').addEventListener('change', () => { if (!$('cMode2D').checked && !gl) { setMode2D(true, `3D (WebGL) tidak tersedia: ${glGagal}.`); return; } setMode2D($('cMode2D').checked, ''); });
 window.addEventListener('resize', gambar);
-// kontrol pointer: 1 jari putar, 2 jari cubit/geser
+
+// kontrol pointer (dipasang di kedua kanvas): 1 jari putar, 2 jari cubit/geser
 const ptr = new Map(); let lastPinch = 0, lastMid = null;
-canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); });
-canvas.addEventListener('pointerup', (e) => { ptr.delete(e.pointerId); lastPinch = 0; lastMid = null; });
-canvas.addEventListener('pointercancel', (e) => { ptr.delete(e.pointerId); lastPinch = 0; lastMid = null; });
-canvas.addEventListener('pointermove', (e) => {
-  if (!ptr.has(e.pointerId)) return;
-  const p = ptr.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
-  if (ptr.size === 1 && p[2] !== 2) { kam.az -= dx * 0.008; kam.el = Math.max(-1.5, Math.min(1.5, kam.el + dy * 0.008)); }
-  else if (ptr.size === 1) pan(dx, dy);
-  else if (ptr.size === 2) {
-    const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    if (lastPinch) kam.dist = Math.max(20, Math.min(5000, kam.dist * lastPinch / d)); lastPinch = d;
-    if (lastMid) pan(mid[0] - lastMid[0], mid[1] - lastMid[1]); lastMid = mid;
-  }
-  gambar();
-});
+function pasangKontrol(cv) {
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); });
+  const lepas = (e) => { ptr.delete(e.pointerId); lastPinch = 0; lastMid = null; };
+  cv.addEventListener('pointerup', lepas); cv.addEventListener('pointercancel', lepas);
+  cv.addEventListener('pointermove', (e) => {
+    if (!ptr.has(e.pointerId)) return;
+    const p = ptr.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
+    if (ptr.size === 1 && p[2] !== 2) { kam.az -= dx * 0.008; kam.el = Math.max(-1.5, Math.min(1.5, kam.el + dy * 0.008)); }
+    else if (ptr.size === 1) pan(dx, dy);
+    else if (ptr.size === 2) {
+      const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (lastPinch) kam.dist = Math.max(20, Math.min(5000, kam.dist * lastPinch / d)); lastPinch = d;
+      if (lastMid) pan(mid[0] - lastMid[0], mid[1] - lastMid[1]); lastMid = mid;
+    }
+    gambar();
+  });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); kam.dist = Math.max(20, Math.min(5000, kam.dist * Math.exp(e.deltaY * 0.001))); gambar(); }, { passive: false });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 function pan(dx, dy) {
   const k = kam.dist * 0.0018, sa = Math.sin(kam.az), ca = Math.cos(kam.az), se = Math.sin(kam.el), ce = Math.cos(kam.el);
-  const rx = -sa, ry = ca, ux = -se * ca, uy = -se * sa, uz = ce;      // sumbu kanan & atas kamera
+  const rx = -sa, ry = ca, ux = -se * ca, uy = -se * sa, uz = ce;
   kam.tx += (-rx * dx + ux * dy) * k; kam.ty += (-ry * dx + uy * dy) * k; kam.tz += uz * dy * k;
 }
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); kam.dist = Math.max(20, Math.min(5000, kam.dist * Math.exp(e.deltaY * 0.001))); gambar(); }, { passive: false });
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+pasangKontrol(cvGL); pasangKontrol(cv2D);
 gambar();
 </script>
 </body>
