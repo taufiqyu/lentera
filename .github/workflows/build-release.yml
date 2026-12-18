@@ -96,8 +96,8 @@ jobs:
             npm init -y
           fi
 
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
-
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+          
           # Ubah nama aplikasi & ID sesuai proyekmu
           if [ ! -f capacitor.config.json ]; then
             npx cap init "ShadowArt" "com.shadow.art" --web-dir shadow-art
@@ -116,7 +116,15 @@ jobs:
           else
             echo "assets/icon-only.png tidak ditemukan, pakai ikon bawaan"
           fi
-
+          
+      - name: Diagnosa versi
+        run: |
+          npm ls @capacitor/core @capacitor/android @capacitor/filesystem @capacitor/share || true
+          echo "---- build.gradle filesystem ----"
+          sed -n '1,70p' node_modules/@capacitor/filesystem/android/build.gradle
+          echo "---- gradle wrapper ----"
+          cat android/gradle/wrapper/gradle-wrapper.properties | grep distributionUrl
+          
       - name: Build Release APK (belum bertanda tangan)
         working-directory: android
         run: |
